@@ -43,14 +43,16 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 )
 
 # Add sources to executable
-file(GLOB_RECURSE USER_SOURCES
-    "Core/Src/*.c"
-    "User/Src/*.c"
-    "Drivers/STM32F4xx_HAL_Driver/Src/*.c"
-)
-
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
-    ${USER_SOURCES}
+    Core/Src/main.c
+    Core/Src/adc.c
+    Core/Src/dma.c
+    Core/Src/gpio.c
+    Core/Src/usart.c
+    Core/Src/tim.c
+    User/Src/ads8688.c
+    User/Src/AD9833.c
+    # User/Src/CALCULATE/calculate.c
 )
 
 # Add include paths
@@ -59,7 +61,6 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Middlewares/ST/ARM/DSP/Inc
     Core/Inc
     User/Inc
-    Drivers/STM32F4xx_HAL_Driver/Inc
 )
 
 # Add project symbols (macros)
