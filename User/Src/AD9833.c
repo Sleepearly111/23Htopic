@@ -5,10 +5,10 @@
 uint32_t ch0_freqword = 0;
 uint32_t ch1_freqword = 0;
 uint8_t wave_flag = 1;
-uint8_t force = 0;
+uint8_t force = 0; //0：写频率 1： 频率字
 
 #define FCLK         10000000U
-#define RealFreDat   (268435456.0 / FCLK)
+#define RealFreDat   (268435456.0 / FCLK)//总的公式为 Fout=（Fclk/2的28次方）*28位寄存器的值
 
 static void ad9833_write_bit_a(uint8_t bit)
 {

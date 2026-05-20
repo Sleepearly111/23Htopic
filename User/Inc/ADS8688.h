@@ -7,21 +7,17 @@
 extern "C" {
 #endif
 
-void ads8688_set(void);
+void ads8688_set(void);//CH0 CH1进入自动扫描
+
 void Delay(uint32_t nCount);
 void ADS8688A_SPI_WB(uint8_t com);
 uint8_t ADS8688A_SPI_RB(void);
 uint8_t ADS8688A_INIT(void);
-
-// Write ADS8688 command register
-void ADS8688A_WriteCommandReg(uint16_t command);
+void ADS8688A_WriteCommandReg(uint16_t command);//写ADS8688命令寄存器
 uint8_t ADS8688A_READ_Program_Register(uint8_t Addr);
-
 uint16_t Get_MAN_Ch_n_Mode_Data(void);
-// Select input channel in manual mode
-void MAN_Ch_n_Mode(uint16_t ch);
-// Set channel input range
-void Set_CH_Range_Select(uint8_t ch, uint8_t range);
+void MAN_Ch_n_Mode(uint16_t ch);//选择输入通道
+void Set_CH_Range_Select(uint8_t ch, uint8_t range);//设置各个通道的范围
 void ADS8688A_Write_Program_Register(uint8_t Addr, uint8_t data);
 void AUTO_RST_Mode(void);
 void Get_AUTO_RST_Mode_Data(uint16_t* outputdata, uint8_t chnum);

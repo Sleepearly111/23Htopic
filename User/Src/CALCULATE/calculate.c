@@ -1,10 +1,6 @@
-
-#include "calculate.h" 
-#include "adc_dma_timer.h"
-#include "stm32f4xx.h"                  // Device header
-
+#include "calculate.h"
 #include "stdio.h"
-#include "delay.h"
+#include "tim.h"
 #include "usart.h"
 
 
@@ -13,17 +9,53 @@
 
 */
 
-u8 dipin=0;
-u8 flag=0;
+uint8_t dipin=0;
+uint8_t flag=0;
 
-extern u8  TIM5CH2_CAPTURE_STA;		//输入捕获状态		    				
-extern u32	TIM5CH2_CAPTURE_VAL;	//输入捕获值  
-extern u32 TIM_ExtCntFreq;
+extern uint8_t  TIM5CH2_CAPTURE_STA;		//输入捕获状态		    				
+extern uint32_t	TIM5CH2_CAPTURE_VAL;	//输入捕获值  
+extern uint32_t TIM_ExtCntFreq;
 
-void adjust(u32 f)
+
+static TIM_HandleTypeDef htim4_test = {0};
+static uint8_t tim4_test_inited = 0;
+
+static void TIM4_TestInit(uint32_t psc)
+{
+    __HAL_RCC_TIM4_CLK_ENABLE();
+
+    if (tim4_test_inited == 0U)
+    {
+        htim4_test.Instance = TIM4;
+        htim4_test.Init.Prescaler = psc;
+        htim4_test.Init.CounterMode = TIM_COUNTERMODE_UP;
+        htim4_test.Init.Period = 0xFFFFU;
+        htim4_test.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+        htim4_test.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+
+        if (HAL_TIM_Base_Init(&htim4_test) != HAL_OK)
+        {
+            Error_Handler();
+        }
+
+        tim4_test_inited = 1U;
+    }
+    else
+    {
+        HAL_TIM_Base_Stop(&htim4_test);
+        __HAL_TIM_SET_PRESCALER(&htim4_test, psc);
+        __HAL_TIM_SET_AUTORELOAD(&htim4_test, 0xFFFFU);
+    }
+
+    __HAL_TIM_SET_COUNTER(&htim4_test, 0U);
+    __HAL_TIM_CLEAR_FLAG(&htim4_test, TIM_FLAG_UPDATE);
+    htim4_test.Instance->EGR = TIM_EGR_UG;
+}
+
+void adjust(uint32_t f)
 {
 	
-	u32 arrr=f*64;	//理应的采样频率，一个周期size/2个点
+	uint32_t arrr=f*64;	//理应的采样频率，一个周期size/2个点
 //	//f=200000;
 //	printf("波形频率：%ld\r\n",f);
 	
@@ -37,34 +69,34 @@ void adjust(u32 f)
 //		arrr=640000;
 //		printf("%ld\r\n",(int)arrr);
 		TIM3_Config(arrr);
-		delay_ms(50);
+		HAL_Delay(50);
 		
 }
 
 
-u32 test_f(void)
+uint32_t test_f(void)
 {
-	u8 i=0;
-	u32 temp_f=0;	
+	uint8_t i=0;
+	uint32_t temp_f=0;	
 			
-			TIM_ClearFlag(TIM4,TIM_IT_Update);		//只有2 5能做三十二位
-			TIM4->PSC = 10-1;
-			TIM_Cmd(TIM4, ENABLE);
-			delay_ms(500);
+			TIM4_TestInit(10U - 1U);		//只有2 5能做三十二位
+			HAL_TIM_Base_Start(&htim4_test);
+			HAL_Delay(500);
 			
 			for(i=0;i<10;i++)
 			{
 					while(flag==0);
 					printf("%3.3lf*100kHz\n",(double)TIM_ExtCntFreq/1000.00f);
-					delay_ms(10);
+					HAL_Delay(10);
 					flag=0;
-					if(TIM_GetITStatus(TIM4,TIM_IT_Update))
+					if(__HAL_TIM_GET_FLAG(&htim4_test, TIM_FLAG_UPDATE) != RESET)
 					{
 							printf("溢出了\r\n");
 							printf("大于6M\r\n");
-							TIM_ClearFlag(TIM4,TIM_IT_Update);
-							TIM4->PSC = 100-1;
-							delay_ms(10);
+							__HAL_TIM_CLEAR_FLAG(&htim4_test, TIM_FLAG_UPDATE);
+							TIM4_TestInit(100U - 1U);
+							HAL_TIM_Base_Start(&htim4_test);
+							HAL_Delay(10);
 							dipin=2;
 						break;
 						
@@ -90,26 +122,24 @@ u32 test_f(void)
 				{
 					while(flag==0);
 					printf("%3.3lf MHz\n",(double)TIM_ExtCntFreq/1000.00f);
-					delay_ms(10);
+					HAL_Delay(10);
 					flag=0;
 					if(i>1)
 					temp_f+=TIM_ExtCntFreq;
 					
 				}
-					TIM4->PSC = 10-1;//改回去
+					TIM4_TestInit(10U - 1U);//改回去
 				dipin=0;
 				temp_f*=125;
 			}
 				
 			
-			TIM_Cmd(TIM4, DISABLE);
+			HAL_TIM_Base_Stop(&htim4_test);
 			
 			
 return temp_f;
 
 }
-
-
 
 /*
  * 提示：同时找出最大值和最小值
@@ -117,9 +147,9 @@ return temp_f;
  */
 
 /* 找出最小值位置 */
-u16 Min_Float(float Mag[], u16 len)
+uint16_t Min_Float(float Mag[], uint16_t len)
 {
-    u16 i, Fn_Num;
+    uint16_t i, Fn_Num;
     Fn_Num = 0;
     Mag[Fn_Num] = Mag[0];
     for (i = 1; i < len; i++)
@@ -133,9 +163,9 @@ u16 Min_Float(float Mag[], u16 len)
 }
 
 /* 找出倒数第二小值位置 */
-u16 Min_Unsigned(u16 Mag[], u16 len)
+uint16_t Min_Unsigned(uint16_t Mag[], uint16_t len)
 {
-    u16 i, Fn_Num;
+    uint16_t i, Fn_Num;
     Fn_Num = 0;
     Mag[Fn_Num] = Mag[0];
     for (i = 1; i < len; i++)
@@ -149,9 +179,9 @@ u16 Min_Unsigned(u16 Mag[], u16 len)
 }
 
 /* 找出最大值位置 */
-u16 Max_Unsigned(u16 Mag[], u16 len)
+uint16_t Max_Unsigned(uint16_t Mag[], uint16_t len)
 {
-    u16 i, Fn_Num;
+    uint16_t i, Fn_Num;
     Fn_Num = 0;
     Mag[Fn_Num] = Mag[0];
     for (i = 1; i < len; i++)
@@ -165,9 +195,9 @@ u16 Max_Unsigned(u16 Mag[], u16 len)
 }
 
 /* 在一定范围内找出最大值位置 */
-u16 Max_Float_WithinRange(float Data[], u16 Left, u16 Right)
+uint16_t Max_Float_WithinRange(float Data[], uint16_t Left, uint16_t Right)
 {
-    u16 i, MaxIndex;
+    uint16_t i, MaxIndex;
     MaxIndex = Left;
     for (i = Left; i <= Right; ++i)
     {
@@ -180,11 +210,11 @@ u16 Max_Float_WithinRange(float Data[], u16 Left, u16 Right)
 }
 
 /*	找众数		*/
-u16 Most_Unsigned(u16 Mag[], u16 len)
+uint16_t Most_Unsigned(uint16_t Mag[], uint16_t len)
 {
-		u16 i,j,x,m;
+		uint16_t i,j,x,m;
 	
-		u16 buff[10];
+		uint16_t buff[10];
 		for(i=0;i<len;i++)
 	{
 			for(j=i+1,x=0;j<len;j++)
@@ -212,10 +242,10 @@ u16 Most_Unsigned(u16 Mag[], u16 len)
 
 /*	判断波形及基频		*/
 // wave正弦0	三角1
-void Demultiplex(float Mag[], u16 Wave_Type[], u32 Basic_Freq[], u16 len, u32 disting_freq)
+void Demultiplex(float Mag[], uint16_t Wave_Type[], uint32_t Basic_Freq[], uint16_t len, uint32_t disting_freq)
 {
-	u16 Index[2] = {0, 0};
-	u16 ind;
+	uint16_t Index[2] = {0, 0};
+	uint16_t ind;
 	
 	float Max_Amp, Second_Amp;
 	float Three_Max_Amp, Three_Second_Amp;
@@ -348,9 +378,9 @@ void Demultiplex(float Mag[], u16 Wave_Type[], u32 Basic_Freq[], u16 len, u32 di
 	}
 }
 
-void Max_SecondMax_Index(float Mag[], u16 index[], u16 ignore_DC, u16 len)
+void Max_SecondMax_Index(float Mag[], uint16_t index[], uint16_t ignore_DC, uint16_t len)
 {
-	u16 i, max_index, seconde_index;
+	uint16_t i, max_index, seconde_index;
 	
     if(ignore_DC)
 	{

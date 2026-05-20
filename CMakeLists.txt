@@ -52,15 +52,19 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Src/tim.c
     User/Src/ads8688.c
     User/Src/AD9833.c
-    # User/Src/CALCULATE/calculate.c
+
+    User/Src/CALCULATE/calculate.c
+    User/Src/CALCULATE/pid_phase.c
+    User/Src/CALCULATE/windowfunction.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
-    # Add user defined include paths
-    Middlewares/ST/ARM/DSP/Inc
+    # Add user defined include pathss
     Core/Inc
     User/Inc
+    User/Inc/CALCULATE
+    Drivers/CMSIS/DSP/Include
 )
 
 # Add project symbols (macros)

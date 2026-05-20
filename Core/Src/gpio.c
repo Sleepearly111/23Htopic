@@ -129,7 +129,6 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
   //按键消抖读取程序
     uint32_t now = HAL_GetTick();
-
     /*
      * 10ms 简单消抖
      * 不要在中断里用 HAL_Delay()

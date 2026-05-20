@@ -9,7 +9,7 @@
 
 #ifndef __BLL_WINDOWFUNCTION_H__
 #define __BLL_WINDOWFUNCTION_H__
-#include "sys.h"
+#include "main.h"
 
 typedef enum
 {
@@ -34,7 +34,7 @@ typedef enum
  *      @arg Flattop  平顶窗
  * @param Length 窗的长度
  */
-void Window_Function_Init(Window_Function_Type WinFun, u16 Length);
+void Window_Function_Init(Window_Function_Type WinFun, uint16_t Length);
 
 /**
  * @description: 加窗函数
@@ -42,6 +42,6 @@ void Window_Function_Init(Window_Function_Type WinFun, u16 Length);
  * @param Index 数据索引
  * @return float 数据乘以窗数组对应索引的值
  */
-float Window_Function_Add(u16 Data, u16 Index);
+float Window_Function_Add(uint16_t Data, uint16_t Index);
 
 #endif

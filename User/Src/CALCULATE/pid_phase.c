@@ -1,11 +1,8 @@
-#include "stm32f4xx.h"                  // Device header
-#include "adc.h"
 #include "pid_phase.h"
 #include "math.h"
 #include "usart.h"
 #include "ADS8688.h"
 #include "stdlib.h"
-#include "delay.h"
 #include "AD9833.h"
 #include "calculate.h"
 
@@ -18,22 +15,22 @@ double judge1=0;
 double judge2=0;
 
 	
-extern	u32 Basic_Freq[2];
-extern	u16 Wave_Type[2];
+extern	uint32_t Basic_Freq[2];
+extern	uint16_t Wave_Type[2];
 
 
 
 
 
 
-void get_phaseV(float * vot, uint8_t chnum, u8 times)
+void get_phaseV(float * vot, uint8_t chnum, uint8_t times)
 {
-	u8 i=0;
-	u32 t[2]={0};
-	u16 v[2]={0};
+	uint8_t i=0;
+	uint32_t t[2]={0};
+	uint16_t v[2]={0};
 	for(i=0;i<times;i++)
 	{
-		delay_ms(1);
+		HAL_Delay(1);
 		Get_AUTO_RST_Mode_Data(v, chnum);
 		t[0]+=v[0];
 		t[1]+=v[1];
@@ -53,15 +50,15 @@ void get_phaseV(float * vot, uint8_t chnum, u8 times)
 	delay_time--斜率的时间 //开始可以大一点，待研究
 */
 
-u32 get_deltV(u8 times,u8 sample_num,u8 delay_time)
+uint32_t get_deltV(uint8_t times,uint8_t sample_num,uint8_t delay_time)
 {
-	u16 i=0,j=0;
-//	u16 value[sample_num]={0};
-	u16 value = 0;
+	uint16_t i=0,j=0;
+//	uint16_t value[sample_num]={0};
+	uint16_t value = 0;
 	long int first_error = 0, second_error = 0;
-	u32 error = 0;
-	u32 min_err0r=10000;
-	u32 temp;
+	uint32_t error = 0;
+	uint32_t min_err0r=10000;
+	uint32_t temp;
 	for(j=0; j<times; j++)
 	{
 //		v_phase=abs(Get_AUTO_RST_Mode_Data(0)-Get_AUTO_RST_Mode_Data(0));
@@ -75,7 +72,7 @@ u32 get_deltV(u8 times,u8 sample_num,u8 delay_time)
 			first_error += value;
 		}	
 			first_error/=sample_num;
-		delay_ms(delay_time);
+		HAL_Delay(delay_time);
 		
 		for(i=0; i < sample_num; i++)
 		{

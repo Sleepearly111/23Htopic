@@ -264,7 +264,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
     if (htim->Instance == TIM7)
     {
-        HAL_GPIO_TogglePin(LED0_GPIO_Port, LED0_Pin);
+        // HAL_GPIO_TogglePin(LED0_GPIO_Port, LED0_Pin);
 
         if (flag_200ms == 0)
         {

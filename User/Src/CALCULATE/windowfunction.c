@@ -2,8 +2,9 @@
 #include "arm_math.h"
 
 static float Win_Function_Buf[1024];
-u16 i = 0;
-static void boxcar(u16 Length) // 矩形窗（不加窗）
+static uint16_t i = 0;
+
+static void boxcar(uint16_t Length) // 矩形窗（不加窗）
 {
     for (i=0; i < Length; i++)
     {
@@ -11,7 +12,7 @@ static void boxcar(u16 Length) // 矩形窗（不加窗）
     }
 }
 
-static void triang(u16 Length) // 三角窗
+static void triang(uint16_t Length) // 三角�?
 {
     for (i = 0; i < Length / 2; i++)
     {
@@ -19,40 +20,40 @@ static void triang(u16 Length) // 三角窗
     }
 }
 
-static void hanning(u16 Length) // 汉明窗
+static void hanning(uint16_t Length) // 汉明�?
 {
-    for ( i = 0; i < Length; i++)
+    for (i = 0; i < Length; i++)
     {
         Win_Function_Buf[i] = 0.5f * (1 - arm_cos_f32(2 * PI * i / (Length + 1)));
     }
 }
 
-static void hamming(u16 Length) // 海明窗
+static void hamming(uint16_t Length) // 海明�?
 {
-    for ( i = 0; i < Length; i++)
+    for (i = 0; i < Length; i++)
     {
         Win_Function_Buf[i] = 0.54f - 0.46f * arm_cos_f32(2 * PI * i / (Length - 1));
     }
 }
 
-static void blackman(u16 Length) // 布莱克曼窗
+static void blackman(uint16_t Length) // 布莱克曼�?
 {
-    for ( i = 0; i < Length; i++)
+    for (i = 0; i < Length; i++)
     {
         Win_Function_Buf[i] = 0.42f - 0.5f * arm_cos_f32(2 * PI * i / (Length - 1)) + 0.08f * arm_cos_f32(4 * PI * i / (Length - 1));
     }
 }
 
-static void flattop(u16 Length) // 平顶窗
+static void flattop(uint16_t Length) // 平顶�?
 {
-    for ( i = 0; i < Length; i++)
+    for (i = 0; i < Length; i++)
     {
         Win_Function_Buf[i] = (1 - 1.93f * arm_cos_f32(2 * PI * i / (Length - 1)) + 1.29f * arm_cos_f32(4 * PI * i / (Length - 1)) - 0.388f * arm_cos_f32(6 * PI * i / (Length - 1)) + 0.0322f * arm_cos_f32(8 * PI * i / (Length - 1))) / 4.634f;
     }
 }
 
 /* 窗函数初始化 */
-void Window_Function_Init(Window_Function_Type WinFun, u16 Length)
+void Window_Function_Init(Window_Function_Type WinFun, uint16_t Length)
 {
     switch (WinFun)
     {
@@ -61,27 +62,27 @@ void Window_Function_Init(Window_Function_Type WinFun, u16 Length)
         boxcar(Length); // 矩形窗（不加窗）
         break;
     case Triang:
-        triang(Length); // 三角窗
+        triang(Length); // 三角�?
         break;
     case Hanning:
-        hanning(Length); // 汉明窗
+        hanning(Length); // 汉明�?
         break;
     case Hamming:
-        hamming(Length); // 海明窗
+        hamming(Length); // 海明�?
         break;
     case Blackman:
-        blackman(Length); // 布莱克曼窗
+        blackman(Length); // 布莱克曼�?
         break;
     case Flattop:
-        flattop(Length); // 平顶窗
+        flattop(Length); // 平顶�?
         break;
     default:
-        boxcar(Length); // 默认不加窗
+        boxcar(Length); // 默认不加�?
         break;
     }
 }
 
-float Window_Function_Add(u16 Data, u16 Index)
+float Window_Function_Add(uint16_t Data, uint16_t Index)
 {
-    return Data *= Win_Function_Buf[Index];
+    return (float)Data * Win_Function_Buf[Index];
 }
