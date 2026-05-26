@@ -34,7 +34,8 @@
 #include "pid_phase.h"
 #include "ADS8688.h"
 #include "AD9833.h"
-
+#include <stdio.h>
+#include <string.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -71,7 +72,6 @@ float Amplitude_Data1[ADC_SAMPLING_NUM / 2]; // 各个频率分量幅值(FFT后)
 //u16 Fx_Vpp[5] = {0};    // 幅值
 //extern u16 g_Wave1[128];
 /*End··········FFT变量··············*/
-
 uint8_t ua=2; //串口printf重定向，默认USART2
 uint8_t flag3=0;//完成一次波形解析，系统开始持续调整 A′、B′
 extern volatile uint8_t key;//按键命令触发变量
@@ -115,6 +115,69 @@ void SystemClock_Config(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
+/**
+ * @brief 重定向 _write 函数，实现 printf 输出到串口
+ * @param file 文件描述符，通常忽略
+ * @param ptr 要输出的数据指针
+ * @param len 要输出的数据长度
+ * @retval 成功发送的字节数
+ */
+int _write(int file, char *ptr, int len) 
+{
+    if (ua == 2) {
+        HAL_UART_Transmit(&huart2, (uint8_t*)ptr, len, HAL_MAX_DELAY);
+    } else if (ua == 1) {
+        HAL_UART_Transmit(&huart1, (uint8_t*)ptr, len, HAL_MAX_DELAY);
+    }
+    return len;
+}
+
+
+char msg[50];
+void lcd_adjust()
+{
+			// printf("plus.aph=127\xff\xff\xff");
+			// printf("plus.aph=127\xff\xff\xff");
+			if(Wave_Type[0]==0)
+			{
+//				ua=1;
+				printf("波形1是正弦波,");
+				// printf("ch0_tri.aph=0\xff\xff\xff");
+				// printf("ch0_sin.aph=127\xff\xff\xff");
+				// printf("ch0_wave.txt=\"正弦波\"\xff\xff\xff");
+			}
+			else
+			{
+//				ua=1;
+				printf("波形1是三角波,");
+
+				// printf("ch0_tri.aph=127\xff\xff\xff");
+				// printf("ch0_sin.aph=0\xff\xff\xff");
+				// printf("ch0_wave.txt=\"三角波\"\xff\xff\xff");
+			
+			}
+			printf("频率:%.2f kHz\r\n", (float)(Basic_Freq[0]/1000.0));
+			// printf("ch0_freq.txt=\"%.2fkHz\"\xff\xff\xff",(float)(Basic_Freq[0]/1000));
+			
+			if(Wave_Type[1]==0)
+			{
+				printf("波形2是正弦波,");
+				// printf("ch1_tri.aph=0\xff\xff\xff");
+				// printf("ch1_sin.aph=127\xff\xff\xff");		
+				// printf("ch1_wave.txt=\"正弦波\"\xff\xff\xff");				
+			}
+			else
+			{
+				printf("波形2是三角波,");
+				// printf("ch1_tri.aph=127\xff\xff\xff");
+				// printf("ch1_sin.aph=0\xff\xff\xff");
+				// printf("ch1_wave.txt=\"三角波\"\xff\xff\xff");
+			}
+			printf("频率:%.2f kHz\r\n", (float)(Basic_Freq[1]/1000.0));
+			// printf("ch1_freq.txt=\"%.2fkHz\"\xff\xff\xff",(float)(Basic_Freq[1]/1000));
+
+			// printf("message.txt=\"已获取频谱，可点击右方查看，正在复现波形...\"\xff\xff\xff");
+}
 /* USER CODE END 0 */
 
 /**
@@ -184,6 +247,8 @@ int main(void)
   MX_TIM3_Init();
   MX_TIM7_Init();
   /* USER CODE BEGIN 2 */
+setvbuf(stdout, NULL, _IONBF, 0);//让printf()尽量立刻进入_write()发送。
+setvbuf(stderr, NULL, _IONBF, 0);
 
   TIM3_Config(100000);
   HAL_TIM_Base_Start_IT(&htim7);
@@ -533,7 +598,7 @@ int main(void)
 
 	if(key==2)//K0按键	核心功能 采样+FFT+分离
 	{
-		HAL_GPIO_WritePin(LED1_GPIO_Port, LED1_Pin, GPIO_PIN_RESET);
+		HAL_GPIO_WritePin(LED1_GPIO_Port, LED1_Pin, GPIO_PIN_RESET);//D2点亮
 		//重新开始识别和锁相
 		flag_90[0]=0;
 		flag_90[1]=0;
@@ -553,14 +618,14 @@ int main(void)
 		
 		key=0;
 
-//		ua=1;
-//		printf("key_WKUP pressed!\r\n");
 		// ua=2;
+		printf("正在采样并解析波形...\r\n");
 		// printf("message.txt=\"正在解析波形...\"\xff\xff\xff");
+
 		adjust(10000);
 		ADC_DMA_Trig( ADC1_DMA_Size); //启动 ADC DMA 采样	
 		HAL_Delay(30);
-		for(i=0;i<1024;i++)
+		for(i=0;i<FFT_LENGTH;i++)
 		{
 			ADC1_value[i]=ADC1_ConvertedValue[i];
 		}
@@ -576,9 +641,8 @@ int main(void)
 		arm_cmplx_mag_f32(fft_inputbuf1,Amplitude_Data1,FFT_LENGTH/2);	//把运算结果求得幅值 
 		
 		Demultiplex(Amplitude_Data1, Wave_Type, Basic_Freq, FFT_LENGTH/2, 640000);//freq*64 //分离出两路信号信息
-		//ua=2;
-		// lcd_adjust();
-		
+		// ua=2;
+		lcd_adjust();
 
 		/*·········按识别结果生成A'、B'········*/
 		force=0;//频率模式
@@ -614,8 +678,8 @@ int main(void)
 		real_freq_word[0]=Basic_Freq[0];
 		real_freq_word[1]=Basic_Freq[1];
 //		ua=2;
-//		printf("message.txt=\" A'频率字为：%ld和%ld  B'频率字为：%ld和%ld \"\xff\xff\xff",real_freq_word[0],real_freq_word[2],real_freq_word[1],real_freq_word[3]);
-//		printf("message.txt=\" A'延时数为：%d  B'延时数为：%d \"\xff\xff\xff",delay_flag[0],delay_flag[1]);			
+		//printf("message.txt=\" A'频率字为：%ld和%ld  B'频率字为：%ld和%ld \"\xff\xff\xff",real_freq_word[0],real_freq_word[2],real_freq_word[1],real_freq_word[3]);
+		//printf("message.txt=\" A'延时数为：%d  B'延时数为：%d \"\xff\xff\xff",delay_flag[0],delay_flag[1]);			
 		
 		/*··········用户设置相位差控制···········*/	
 		if(flag_phase==1)
@@ -678,7 +742,7 @@ int main(void)
 				// ua=2;
 		}
 
-		// ua=2;
+		ua=2;
 		// printf("message.txt=\"分解完成！\"\xff\xff\xff");
 		flag_phase=0;
 		flag3=1;

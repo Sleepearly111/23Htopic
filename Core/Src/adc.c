@@ -21,8 +21,6 @@
 #include "adc.h"
 
 /* USER CODE BEGIN 0 */
-#define ADC1_DMA_Size 6000
-
 uint16_t ADC1_ConvertedValue[ADC1_DMA_Size];
 
 volatile uint8_t adc1_dma_finish_flag = 0;
@@ -237,100 +235,25 @@ void HAL_ADC_MspDeInit(ADC_HandleTypeDef* adcHandle)
 
 /* USER CODE BEGIN 1 */
 /**
-  * @brief  ADC2 单次采样
-  * @param  channel: ADC_CHANNEL_x
-  * @retval ADC 转换值，范围 0~4095
-  */
-uint16_t Get_Adc(uint32_t channel)
-{
-    ADC_ChannelConfTypeDef sConfig = {0};
-
-    sConfig.Channel = channel;
-    sConfig.Rank = 1;
-    sConfig.SamplingTime = ADC_SAMPLETIME_480CYCLES;
-
-    if (HAL_ADC_ConfigChannel(&hadc2, &sConfig) != HAL_OK)
-    {
-        Error_Handler();
-    }
-
-    if (HAL_ADC_Start(&hadc2) != HAL_OK)
-    {
-        Error_Handler();
-    }
-
-    if (HAL_ADC_PollForConversion(&hadc2, 10) != HAL_OK)
-    {
-        HAL_ADC_Stop(&hadc2);
-        return 0;
-    }
-
-    uint16_t value = (uint16_t)HAL_ADC_GetValue(&hadc2);
-
-    HAL_ADC_Stop(&hadc2);
-
-    return value;
-}
-
-
-/**
-  * @brief  ADC2 多次采样求平均
-  * @param  channel: ADC_CHANNEL_x
-  * @param  times: 采样次数
-  * @retval 平均 ADC 值
-  */
-uint16_t Get_Adc_Average(uint32_t channel, uint8_t times)
-{
-    uint32_t sum = 0;
-
-    if (times == 0)
-    {
-        return 0;
-    }
-
-    for (uint8_t i = 0; i < times; i++)
-    {
-        sum += Get_Adc(channel);
-        HAL_Delay(5);
-    }
-
-    return (uint16_t)(sum / times);
-}
-
-
-/**
   * @brief  启动 ADC1 + DMA 采样
   * @param  Size: 本次采样点数
   * @note   数据会存入 ADC1_ConvertedValue[]
   */
-void ADC_DMA_Trig(uint16_t Size)
+HAL_StatusTypeDef ADC_DMA_Trig(uint16_t Size)
 {
     if (Size == 0 || Size > ADC1_DMA_Size)
     {
-        return;
+        return HAL_ERROR;
     }
 
     adc1_dma_finish_flag = 0;
 
     HAL_ADC_Stop_DMA(&hadc1);
-
-    __HAL_DMA_DISABLE(&hdma_adc1);
-
-    __HAL_DMA_CLEAR_FLAG(&hdma_adc1,
-                         DMA_FLAG_TCIF0_4 |
-                         DMA_FLAG_HTIF0_4 |
-                         DMA_FLAG_TEIF0_4 |
-                         DMA_FLAG_DMEIF0_4 |
-                         DMA_FLAG_FEIF0_4);
-
-    __HAL_ADC_CLEAR_FLAG(&hadc1, ADC_FLAG_EOC | ADC_FLAG_OVR);
-
-    if (HAL_ADC_Start_DMA(&hadc1,
-                          (uint32_t *)ADC1_ConvertedValue,
-                          Size) != HAL_OK)
+    if (HAL_ADC_Start_DMA(&hadc1, (uint32_t*)ADC1_ConvertedValue, Size) != HAL_OK)
     {
-        Error_Handler();
+        return HAL_ERROR;
     }
+    return HAL_OK;
 }
 
 
@@ -345,7 +268,6 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
         adc1_dma_finish_flag = 1;
 
         /*
-         * 不建议在这里做复杂运算。
          * 这里只置标志位，主循环里再处理 ADC1_ConvertedValue[]。
          */
     }

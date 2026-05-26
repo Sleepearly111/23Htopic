@@ -45,13 +45,10 @@ void MX_ADC2_Init(void);
 
 /* USER CODE BEGIN Prototypes */
 #define ADC1_DMA_Size 6000
-
 extern uint16_t ADC1_ConvertedValue[ADC1_DMA_Size];
 extern volatile uint8_t adc1_dma_finish_flag;
 
-uint16_t Get_Adc(uint32_t channel);
-uint16_t Get_Adc_Average(uint32_t channel, uint8_t times);
-void ADC_DMA_Trig(uint16_t Size);
+HAL_StatusTypeDef ADC_DMA_Trig(uint16_t Size);//启动 ADC1 + DMA 采样
 
 /* USER CODE END Prototypes */
 

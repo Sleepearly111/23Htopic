@@ -21,6 +21,7 @@
 #include "usart.h"
 
 /* USER CODE BEGIN 0 */
+extern uint8_t ua;
 
 /* USER CODE END 0 */
 
