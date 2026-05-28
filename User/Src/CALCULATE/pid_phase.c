@@ -38,7 +38,7 @@ void get_phaseV(float * vot, uint8_t chnum, uint8_t times)
 	t[0]/=times;
 	t[1]/=times;
 
-	vot[0] = (float)(((float)t[0]-32767.0f)/32767.0f*5120.0f);
+	vot[0] = (float)(((float)t[0]-32767.0f)/32767.0f*5120.0f);// ‰»Î∑∂Œß°¿5.12V
 	vot[1] = (float)(((float)t[1]-32767.0f)/32767.0f*5120.0f);
 }
 	

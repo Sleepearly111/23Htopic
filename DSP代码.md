@@ -58,3 +58,35 @@ Demultiplex(Amplitude_Data1, Wave_Type, Basic_Freq, FFT_LENGTH/2, 640000);//分�
 
 `Wave_Type[0]`、`Wave_Type[1]`：识别出的两路波形类型。代码注释里写过：`0`表示正弦，`1`表示三角。
  `Basic_Freq[0]`、`Basic_Freq[1]`：识别出的两路基波频率。
+
+
+
+
+
+# 信号重建部分
+
+## 1.DDS频率字计算
+
+```c
+freq_word=2684355.0f/100000.0f*Basic_Freq[0];//float
+real_freq_word[0]=(int)(freq_word+0.1);//较低的频率字,int 
+real_freq_word[2]=real_freq_word[0]+1; //较高的频率字,int
+
+delay_flag[0]=4-(int)(	(freq_word-real_freq_word[0])/0.25f+0.5f);//控制频率字切换的节奏
+delay_flag[0]*=step_beishu;			
+```
+
+1. 频率字公式： ``频率字 = 输出频率 × 2^28 / DDS时钟频率`` 
+
+2. 加0.1的作用：把2684354.999999这种接近整数的数字确保为2684355
+
+3. ``(freq_word-real_freq_word[0])``是小数残差，/0.25是按1/4分四档，+0.5是为了四舍五入转整数
+
+   | r    | q    | delay_flag | *=beishu | 含义                  |
+   | ---- | ---- | ---------- | -------- | --------------------- |
+   | 0    | 0    | 4          | 16       | 全部用低频率字N       |
+   | 0.25 | 1    | 3          | 12       | 前12拍用N，后4拍用N+1 |
+   | 0.50 | 2    | 2          | 8        |                       |
+   | 0.75 | 3    | 1          | 4        |                       |
+   | 1.00 | 4    | 0          | 0        | 全部用高频率字N+1     |
+

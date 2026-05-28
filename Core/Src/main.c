@@ -200,7 +200,6 @@ int main(void)
     uint8_t flag_no_adjust=0;//是否禁止自动调整（避免普通锁相调整干扰指定相位差控制）
     
     
-    
     float Vot_new[2]={0};//当前测得的锁相输出电压
     float Vot_old[2]={0};//上一次测得的锁相输出电压
     float D_Vot[2]={0};//两次电压差
@@ -241,14 +240,13 @@ int main(void)
   MX_GPIO_Init();
   MX_DMA_Init();
   MX_ADC1_Init();
-  MX_ADC2_Init();
   MX_USART1_UART_Init();
   MX_USART2_UART_Init();
   MX_TIM3_Init();
   MX_TIM7_Init();
   /* USER CODE BEGIN 2 */
-setvbuf(stdout, NULL, _IONBF, 0);//让printf()尽量立刻进入_write()发送。
-setvbuf(stderr, NULL, _IONBF, 0);
+	setvbuf(stdout, NULL, _IONBF, 0);//让printf()尽量立刻进入_write()发送。
+	setvbuf(stderr, NULL, _IONBF, 0);
 
   TIM3_Config(100000);
   HAL_TIM_Base_Start_IT(&htim7);
@@ -273,20 +271,20 @@ setvbuf(stderr, NULL, _IONBF, 0);
 				if(wave_A_exist==1)
 				{
 					if(flag_all_times==0)
-							adjust_channel_freq(0,real_freq_word[0],Wave_Type[0]);
+						adjust_channel_freq(0,real_freq_word[0],Wave_Type[0]);
 					if(flag_A_toggle==1)
 					{
-							adjust_channel_freq(0,real_freq_word[2],Wave_Type[0]);	
-							flag_A_toggle=0;
+						adjust_channel_freq(0,real_freq_word[2],Wave_Type[0]);	
+						flag_A_toggle=0;
 					}//用两个相邻频率字模拟一个带小数的频率字
 				}	
 				if(wave_B_exist==1)
 				{
 					if(flag_all_times==0)
-							adjust_channel_freq(1,real_freq_word[1],Wave_Type[1]);
+						adjust_channel_freq(1,real_freq_word[1],Wave_Type[1]);
 					if(flag_B_toggle==1)
 					{
-							adjust_channel_freq(1,real_freq_word[3],Wave_Type[1]);	
+						adjust_channel_freq(1,real_freq_word[3],Wave_Type[1]);	
 							flag_B_toggle=0;
 					}					
 				}				
@@ -650,22 +648,26 @@ setvbuf(stderr, NULL, _IONBF, 0);
 		adjust_channel_freq(1,(double)Basic_Freq[1],Wave_Type[1]);
 		adjust_channel_phase(0,0,Wave_Type[0]);//两路相位都设成 0
 		adjust_channel_phase(1,0,Wave_Type[1]);
-		now_pha_A=0;
+		now_pha_A=0;//软件记录相位和输出相位一致（零）
 		now_pha_B=0;
-		get_phaseV(Vot_old, 2, 3);
+		get_phaseV(Vot_old, 2, 3);//读取2个自动扫描通道，连续读3次，最后取平均。
 		
 		/*···········波形调整·············*/
 		//A
 		freq_word=2684355.0f/100000.0f*Basic_Freq[0];
-		real_freq_word[0]=(int)(freq_word+0.1);
-		real_freq_word[2]=real_freq_word[0]+1;
+		real_freq_word[0]=(int)(freq_word);//向下取整
+		real_freq_word[2]=real_freq_word[0]+1; //较高的频率字
+		// real_freq_word[0]=(int)(freq_word+0.1);//较低的频率字
+		// real_freq_word[2]=real_freq_word[0]+1; //较高的频率字
 		
-		delay_flag[0]=4-(int)(	(freq_word-real_freq_word[0])/0.25f+0.5f	)	;
+		delay_flag[0]=4-(int)(	(freq_word-real_freq_word[0])/0.25f+0.5f	)	;//控制频率字切换的节奏
 		delay_flag[0]*=step_beishu;				
 		//B
 		freq_word=2684355.0f/100000.0f*Basic_Freq[1];
-		real_freq_word[1]=(int)(freq_word+0.1);
-		real_freq_word[3]=real_freq_word[1]+1;		
+		real_freq_word[1]=(int)(freq_word);//较低的频率字
+		real_freq_word[3]=real_freq_word[1]+1; //较高的频率字
+		// real_freq_word[1]=(int)(freq_word+0.1);
+		// real_freq_word[3]=real_freq_word[1]+1;		
 		
 		delay_flag[1]=4-(int)(	(freq_word-real_freq_word[1])/0.25f+0.5f	)	;		
 		delay_flag[1]*=step_beishu;
@@ -678,71 +680,73 @@ setvbuf(stderr, NULL, _IONBF, 0);
 		real_freq_word[0]=Basic_Freq[0];
 		real_freq_word[1]=Basic_Freq[1];
 //		ua=2;
+		printf("A频率字为：%ld和%ld  B频率字为：%ld和%ld \r\n",real_freq_word[0],real_freq_word[2],real_freq_word[1],real_freq_word[3]);
+		printf("A延时数为：%d  B延时数为：%d \r\n",delay_flag[0],delay_flag[1]);
 		//printf("message.txt=\" A'频率字为：%ld和%ld  B'频率字为：%ld和%ld \"\xff\xff\xff",real_freq_word[0],real_freq_word[2],real_freq_word[1],real_freq_word[3]);
 		//printf("message.txt=\" A'延时数为：%d  B'延时数为：%d \"\xff\xff\xff",delay_flag[0],delay_flag[1]);			
 		
 		/*··········用户设置相位差控制···········*/	
-		if(flag_phase==1)
-		{
-			flag_no_adjust=1;//停止普通自动调整
-			force=0;
-//				adjust_channel_freq(0,Basic_Freq[0],0);
-//				real_freq_word[0]=real_freq_word[0];
-			ch1_freqword=(uint32_t)(Basic_Freq[1]/Basic_Freq[0])*(uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f);
-			real_freq_word[1]=ch1_freqword;
-			//float t=(5.0f*(float)Basic_Freq[0]/(float)Basic_Freq[1]);
-			//ua=1;
-			//printf("t=%f，%d\r\n",t,screen_fi);
-//				fi_temp=-(float)screen_fi*t;
-//				if(fi_temp<0)
-//				{
-//					fi_temp=fi_temp+360.0f;				
-//				}
-			//printf("fi_temp=%f，\r\n",fi_temp);
-			force=1;
+// 		if(flag_phase==1)
+// 		{
+// 			flag_no_adjust=1;//停止普通自动调整
+// 			force=0;
+// //				adjust_channel_freq(0,Basic_Freq[0],0);
+// //				real_freq_word[0]=real_freq_word[0];
+// 			ch1_freqword=(uint32_t)(Basic_Freq[1]/Basic_Freq[0])*(uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f);
+// 			real_freq_word[1]=ch1_freqword;
+// 			//float t=(5.0f*(float)Basic_Freq[0]/(float)Basic_Freq[1]);
+// 			//ua=1;
+// 			//printf("t=%f，%d\r\n",t,screen_fi);
+// //				fi_temp=-(float)screen_fi*t;
+// //				if(fi_temp<0)
+// //				{
+// //					fi_temp=fi_temp+360.0f;				
+// //				}
+// 			//printf("fi_temp=%f，\r\n",fi_temp);
+// 			force=1;
 	
-			wave_flag=1;
-			AD9833_Reset();								
-			wave_flag=0;
-			AD9833_Reset();
+// 			wave_flag=1;
+// 			AD9833_Reset();								
+// 			wave_flag=0;
+// 			AD9833_Reset();
 
-			/*·········针对2、3、4、5倍频补偿·········*/
-			if(Basic_Freq[1]/Basic_Freq[0]==2)
-			{
-				together_phase(0,(float)screen_fi*5.0f+1.0f);
-				together_phase(0,(float)screen_fi*5.0f+1.0f);
-				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);	
-				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);						
+// 			/*·········针对2、3、4、5倍频补偿·········*/
+// 			if(Basic_Freq[1]/Basic_Freq[0]==2)
+// 			{
+// 				together_phase(0,(float)screen_fi*5.0f+1.0f);
+// 				together_phase(0,(float)screen_fi*5.0f+1.0f);
+// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);	
+// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);						
 			
-			}
-			else if(Basic_Freq[1]/Basic_Freq[0]==3)
-			{
-				together_phase(0,(float)screen_fi*5.0f+1.5f);
-				together_phase(0,(float)screen_fi*5.0f+1.5f);
-				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);	
-				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);						
-			}
-			else if(Basic_Freq[1]/Basic_Freq[0]==4)	
-			{
-				together_phase(0,(float)screen_fi*5.0f+2.0f);
-				together_phase(0,(float)screen_fi*5.0f+2.0f);
-				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);	
-				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
-			}
-			else if(Basic_Freq[1]/Basic_Freq[0]==5)	
-			{
-				together_phase(0,(float)screen_fi*5.0f+3.0f);
-				together_phase(0,(float)screen_fi*5.0f+3.0f);
-				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);	
-				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
-			}
-//				together_phase(fi_temp,0);
-//				delay_us(10);		
-//				together_phase(fi_temp,0);
-				// ua=2;
-		}
+// 			}
+// 			else if(Basic_Freq[1]/Basic_Freq[0]==3)
+// 			{
+// 				together_phase(0,(float)screen_fi*5.0f+1.5f);
+// 				together_phase(0,(float)screen_fi*5.0f+1.5f);
+// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);	
+// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);						
+// 			}
+// 			else if(Basic_Freq[1]/Basic_Freq[0]==4)	
+// 			{
+// 				together_phase(0,(float)screen_fi*5.0f+2.0f);
+// 				together_phase(0,(float)screen_fi*5.0f+2.0f);
+// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);	
+// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
+// 			}
+// 			else if(Basic_Freq[1]/Basic_Freq[0]==5)	
+// 			{
+// 				together_phase(0,(float)screen_fi*5.0f+3.0f);
+// 				together_phase(0,(float)screen_fi*5.0f+3.0f);
+// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);	
+// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
+// 			}
+// //				together_phase(fi_temp,0);
+// //				delay_us(10);		
+// //				together_phase(fi_temp,0);
+// 				// ua=2;
+// 		}
 
-		ua=2;
+		// ua=2;
 		// printf("message.txt=\"分解完成！\"\xff\xff\xff");
 		flag_phase=0;
 		flag3=1;
