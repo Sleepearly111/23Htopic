@@ -140,7 +140,7 @@ void lcd_adjust()
 			// printf("plus.aph=127\xff\xff\xff");
 			if(Wave_Type[0]==0)
 			{
-//				ua=1;
+				ua=1;
 				printf("波形1是正弦波,");
 				// printf("ch0_tri.aph=0\xff\xff\xff");
 				// printf("ch0_sin.aph=127\xff\xff\xff");
@@ -148,7 +148,7 @@ void lcd_adjust()
 			}
 			else
 			{
-//				ua=1;
+				ua=1;
 				printf("波形1是三角波,");
 
 				// printf("ch0_tri.aph=127\xff\xff\xff");
@@ -311,7 +311,8 @@ int main(void)
 					/*···········A'·············*/	
 					if(wave_A_exist==1)
 					{
-						temp1=((float)v_suoxiang[0]-32767.0f)/32767.0f*5120.0f;//把锁相 ADC 值转换成电压
+						temp1=((float)v_suoxiang[0]-32767.0f)/32767.0f*5120.0f;//把锁相 ADC 值转换成电压、
+						printf("%.3f\r\n",temp1);
 						D_Vot[0]=temp1-final_v[0];//计算差值
 						final_v[0]=temp1;
 						
@@ -427,146 +428,146 @@ int main(void)
 					//每一轮完整调整结束后，重新开始计数
 				}
 				
-				/*··········FFT 幅值检测·········*/
-				{
-					for(i=0;i<FFT_LENGTH;i++)
-					{
-						ADC1_value[i]=ADC1_ConvertedValue[i];
-					}
+				// /*··········FFT 幅值检测·········*/
+				// {
+				// 	for(i=0;i<FFT_LENGTH;i++)
+				// 	{
+				// 		ADC1_value[i]=ADC1_ConvertedValue[i];
+				// 	}
 					
-					for(i=0;i<FFT_LENGTH;i++)//准备 FFT 输入数据
-					{
-							fft_inputbuf1[2*i] = ADC1_value[ i ];//实部为ADC采样值
-							fft_inputbuf1[2*i+1]=0;//虚部全部为0
-					}	
+				// 	for(i=0;i<FFT_LENGTH;i++)//准备 FFT 输入数据
+				// 	{
+				// 			fft_inputbuf1[2*i] = ADC1_value[ i ];//实部为ADC采样值
+				// 			fft_inputbuf1[2*i+1]=0;//虚部全部为0
+				// 	}
 					
-					//执行 FFT
-					arm_cfft_f32(&arm_cfft_sR_f32_len1024 , fft_inputbuf1 , 0 , 1);//做 1024 点复数 FFT
-					arm_cmplx_mag_f32(fft_inputbuf1,Amplitude_Data1,FFT_LENGTH/2);	//把 FFT 结果从复数变成幅值
+				// 	//执行 FFT
+				// 	arm_cfft_f32(&arm_cfft_sR_f32_len1024 , fft_inputbuf1 , 0 , 1);//做 1024 点复数 FFT
+				// 	arm_cmplx_mag_f32(fft_inputbuf1,Amplitude_Data1,FFT_LENGTH/2);	//把 FFT 结果从复数变成幅值
 					
-					if(Basic_Freq[0]>160000)
-					{
-						Basic_Freq[0]-=625;
-					}
-					if(Basic_Freq[1]>160000)
-					{
-						Basic_Freq[1]-=625;
-					}
+				// 	if(Basic_Freq[0]>160000)
+				// 	{
+				// 		Basic_Freq[0]-=625;
+				// 	}
+				// 	if(Basic_Freq[1]>160000)
+				// 	{
+				// 		Basic_Freq[1]-=625;
+				// 	}
 					
-					//判断 A、B 对应频点的幅值是否足够
-					if(Amplitude_Data1[Basic_Freq[0]/625]<200000)
-					{
-						wave_flag=0;
-						AD9833_Reset();
-						wave_A_exist=0;//幅值小于阈值就认为不存在
-					}
-					else
-					{
-						if(wave_A_exist==0)//检测到 A 存在，则重新打开 A′ 输出
-						{
-							force=1;
-							adjust_channel_freq(0,real_freq_word[0],Wave_Type[0]);
-							wave_A_exist=1;
-							flag_90[0]=0;
-							flag_90_0[0]=0;
-							Vot_old[0] = 0;
-						}
-					}
+				// 	//判断 A、B 对应频点的幅值是否足够
+				// 	if(Amplitude_Data1[Basic_Freq[0]/625]<200000)
+				// 	{
+				// 		wave_flag=0;
+				// 		AD9833_Reset();
+				// 		wave_A_exist=0;//幅值小于阈值就认为不存在
+				// 	}
+				// 	else
+				// 	{
+				// 		if(wave_A_exist==0)//检测到 A 存在，则重新打开 A′ 输出
+				// 		{
+				// 			force=1;
+				// 			adjust_channel_freq(0,real_freq_word[0],Wave_Type[0]);
+				// 			wave_A_exist=1;
+				// 			flag_90[0]=0;
+				// 			flag_90_0[0]=0;
+				// 			Vot_old[0] = 0;
+				// 		}
+				// 	}
 					
-					if(Amplitude_Data1[Basic_Freq[1]/625]<200000)
-					{
-						wave_flag=1;
-						AD9833_Reset();
-						wave_B_exist=0;//幅值小于阈值就认为不存在
-					}
-					else
-					{
-						if(wave_B_exist==0)//检测到B存在，则重新打开B'输出
-						{
-							force=1;
-							adjust_channel_freq(1,real_freq_word[1],Wave_Type[1]);
-							wave_B_exist=1;
-							flag_90[1]=0;
-							flag_90_0[1]=0;
-							Vot_old[1] = 0;
-						}
-					}
+				// 	if(Amplitude_Data1[Basic_Freq[1]/625]<200000)
+				// 	{
+				// 		wave_flag=1;
+				// 		AD9833_Reset();
+				// 		wave_B_exist=0;//幅值小于阈值就认为不存在
+				// 	}
+				// 	else
+				// 	{
+				// 		if(wave_B_exist==0)//检测到B存在，则重新打开B'输出
+				// 		{
+				// 			force=1;
+				// 			adjust_channel_freq(1,real_freq_word[1],Wave_Type[1]);
+				// 			wave_B_exist=1;
+				// 			flag_90[1]=0;
+				// 			flag_90_0[1]=0;
+				// 			Vot_old[1] = 0;
+				// 		}
+				// 	}
 					
-					if(Basic_Freq[0]>160000)
-					{
-						Basic_Freq[0]+=625;
-					}
-					if(Basic_Freq[1]>160000)
-					{
-						Basic_Freq[1]+=625;
-					}
-				}
+				// 	if(Basic_Freq[0]>160000)
+				// 	{
+				// 		Basic_Freq[0]+=625;
+				// 	}
+				// 	if(Basic_Freq[1]>160000)
+				// 	{
+				// 		Basic_Freq[1]+=625;
+				// 	}
+				// }
 
         		/*········锁相初始相位扫描·······*/
-				{
-					//ua=1;	
-					if(flag_90[0]==0 || flag_90[1]==0)
-					{		
-						get_phaseV(Vot_new, 2, 3);//读取锁相检测电压
+				// {
+				// 	//ua=1;	
+				// 	if(flag_90[0]==0 || flag_90[1]==0)
+				// 	{		
+				// 		get_phaseV(Vot_new, 2, 3);//读取锁相检测电压
 						
-						/*··············A'···············*/
-						if(flag_90_0[0]==1)
-						{
-							D_Vot[0]=Vot_new[0]-Vot_old[0];
-							if((D_Vot[0]<0) && (Vot_new[0]<1300.0f)	&& (Vot_new[0]>-1300.0f)	)
-							{
-								final_v[0]=Vot_new[0];
-								flag_90[0]=1;// A′相位初调完成
-								flag_90_0[0]=0;
-							}																
-						}
-						else if(Vot_new[0]>0)
-						{
-							flag_90_0[0]=1;
-						}
+				// 		/*··············A'···············*/
+				// 		if(flag_90_0[0]==1)
+				// 		{
+				// 			D_Vot[0]=Vot_new[0]-Vot_old[0];
+				// 			if((D_Vot[0]<0) && (Vot_new[0]<1300.0f)	&& (Vot_new[0]>-1300.0f)	)
+				// 			{
+				// 				final_v[0]=Vot_new[0];
+				// 				flag_90[0]=1;// A′相位初调完成
+				// 				flag_90_0[0]=0;
+				// 			}																
+				// 		}
+				// 		else if(Vot_new[0]>0)
+				// 		{
+				// 			flag_90_0[0]=1;
+				// 		}
 						
-						if(flag_90[0]==0)//还没找到
-						{
-							now_pha_A+=50; //每次给 A′ 相位加 50°，继续扫描
-							if(now_pha_A > 360)
-							{
-								now_pha_A-=360;
-							}
-							adjust_channel_phase(0,now_pha_A,Wave_Type[0]);
-						}
+				// 		if(flag_90[0]==0)//还没找到
+				// 		{
+				// 			now_pha_A+=50; //每次给 A′ 相位加 50°，继续扫描
+				// 			if(now_pha_A > 360)
+				// 			{
+				// 				now_pha_A-=360;
+				// 			}
+				// 			adjust_channel_phase(0,now_pha_A,Wave_Type[0]);
+				// 		}
 					
-						Vot_old[0]=Vot_new[0];									
+				// 		Vot_old[0]=Vot_new[0];									
 					
-						/*··············B'···············*/
-						if(flag_90_0[1]==1)
-						{
-							D_Vot[1]=Vot_new[1]-Vot_old[1];
-							if((D_Vot[1]<0) && (Vot_new[1]<1300.0f)	&& (Vot_new[1]>-1300.0f)	)
-							{
-								final_v[1]=Vot_new[1];
-								flag_90[1]=1;
-								flag_90_0[1]=0;
-							}																
-						}
-						else if(Vot_new[1]>0)
-						{
-							flag_90_0[1]=1;
-						}
+				// 		/*··············B'···············*/
+				// 		if(flag_90_0[1]==1)
+				// 		{
+				// 			D_Vot[1]=Vot_new[1]-Vot_old[1];
+				// 			if((D_Vot[1]<0) && (Vot_new[1]<1300.0f)	&& (Vot_new[1]>-1300.0f)	)
+				// 			{
+				// 				final_v[1]=Vot_new[1];
+				// 				flag_90[1]=1;
+				// 				flag_90_0[1]=0;
+				// 			}																
+				// 		}
+				// 		else if(Vot_new[1]>0)
+				// 		{
+				// 			flag_90_0[1]=1;
+				// 		}
 						
-						if(flag_90[1]==0)//还没找到
-						{
-							now_pha_B+=50;
-							if(now_pha_B > 360)
-							{
-								now_pha_B-=360;
-							}
-							adjust_channel_phase(1,now_pha_B,Wave_Type[1]);
-						}
+				// 		if(flag_90[1]==0)//还没找到
+				// 		{
+				// 			now_pha_B+=50;
+				// 			if(now_pha_B > 360)
+				// 			{
+				// 				now_pha_B-=360;
+				// 			}
+				// 			adjust_channel_phase(1,now_pha_B,Wave_Type[1]);
+				// 		}
 						
-							Vot_old[1]=Vot_new[1];		
-					}
-					//ua=2;
-				}
+				// 			Vot_old[1]=Vot_new[1];		
+				// 	}
+				// 	//ua=2;
+				// }
       		}
 			else
 			{
@@ -677,8 +678,8 @@ int main(void)
 		flag_B_now_times=delay_flag[1];
 		flag_all_times=0;
 
-		real_freq_word[0]=Basic_Freq[0];
-		real_freq_word[1]=Basic_Freq[1];
+		// real_freq_word[0]=Basic_Freq[0];
+		// real_freq_word[1]=Basic_Freq[1];
 //		ua=2;
 		printf("A频率字为：%ld和%ld  B频率字为：%ld和%ld \r\n",real_freq_word[0],real_freq_word[2],real_freq_word[1],real_freq_word[3]);
 		printf("A延时数为：%d  B延时数为：%d \r\n",delay_flag[0],delay_flag[1]);
