@@ -104,6 +104,15 @@ uint8_t flag_200ms=0;//每200ms一次调整 由TIM7置1
 extern	uint16_t v_suoxiang[2];//锁相检测模块采到的两个通道电压值
 float final_v[2]={0};//上一次锁相检测电压，用于计算变化量
 
+/* ---- 串口屏接收（USART1）---- */
+/* 逐字节接收，以 0xFF 0xFF 0xFF 为帧尾
+ * RX_STA: bit15=帧接收完成  bit14=收到第二个0xFF  bit13=收到第一个0xFF
+ *         bit12~0=已收到的有效字节数
+ */
+#define USART1_REC_LEN 32
+uint8_t  USART1_RX_BUF[USART1_REC_LEN];
+uint16_t USART1_RX_STA = 0;
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -136,47 +145,12 @@ int _write(int file, char *ptr, int len)
 char msg[50];
 void lcd_adjust()
 {
-			// printf("plus.aph=127\xff\xff\xff");
-			// printf("plus.aph=127\xff\xff\xff");
-			if(Wave_Type[0]==0)
-			{
-				ua=1;
-				printf("波形1是正弦波,");
-				// printf("ch0_tri.aph=0\xff\xff\xff");
-				// printf("ch0_sin.aph=127\xff\xff\xff");
-				// printf("ch0_wave.txt=\"正弦波\"\xff\xff\xff");
-			}
-			else
-			{
-				ua=1;
-				printf("波形1是三角波,");
-
-				// printf("ch0_tri.aph=127\xff\xff\xff");
-				// printf("ch0_sin.aph=0\xff\xff\xff");
-				// printf("ch0_wave.txt=\"三角波\"\xff\xff\xff");
-			
-			}
-			printf("频率:%.2f kHz\r\n", (float)(Basic_Freq[0]/1000.0));
-			// printf("ch0_freq.txt=\"%.2fkHz\"\xff\xff\xff",(float)(Basic_Freq[0]/1000));
-			
-			if(Wave_Type[1]==0)
-			{
-				printf("波形2是正弦波,");
-				// printf("ch1_tri.aph=0\xff\xff\xff");
-				// printf("ch1_sin.aph=127\xff\xff\xff");		
-				// printf("ch1_wave.txt=\"正弦波\"\xff\xff\xff");				
-			}
-			else
-			{
-				printf("波形2是三角波,");
-				// printf("ch1_tri.aph=127\xff\xff\xff");
-				// printf("ch1_sin.aph=0\xff\xff\xff");
-				// printf("ch1_wave.txt=\"三角波\"\xff\xff\xff");
-			}
-			printf("频率:%.2f kHz\r\n", (float)(Basic_Freq[1]/1000.0));
-			// printf("ch1_freq.txt=\"%.2fkHz\"\xff\xff\xff",(float)(Basic_Freq[1]/1000));
-
-			// printf("message.txt=\"已获取频谱，可点击右方查看，正在复现波形...\"\xff\xff\xff");
+		// p2=信号A, p3=信号B, pic ID 需 +1（ID 0 已被占用）
+		// Wave_Type: 0=正弦, 1=三角
+		ua = 1;
+		printf("p2.pic=%d\xff\xff\xff", Wave_Type[0] + 1);
+		printf("p3.pic=%d\xff\xff\xff", Wave_Type[1] + 1);
+		ua = 2;
 }
 /* USER CODE END 0 */
 
@@ -255,12 +229,36 @@ int main(void)
 
   HAL_GPIO_WritePin(LED0_GPIO_Port,LED0_Pin, GPIO_PIN_SET);
   HAL_GPIO_WritePin(LED1_GPIO_Port,LED1_Pin, GPIO_PIN_SET);
+
+  /* 开启 USART1 RXNE 中断，逐字节接收串口屏数据 */
+  __HAL_UART_ENABLE_IT(&huart1, UART_IT_RXNE);
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+    /* ---- 串口屏命令解析 ---- */
+    if (USART1_RX_STA & 0x8000)
+    {
+        USART1_RX_STA = 0;
+        /* 0x01 0x00 → 启动分离 */
+        if (USART1_RX_BUF[0] == 0x01 && USART1_RX_BUF[1] == 0x00)
+        {
+            key = 2;
+            flag3 = 0;
+        }
+        /* 0x02 xx → 设置相位差，xx 为 0-72 对应 0-360° */
+        if (USART1_RX_BUF[0] == 0x02)
+        {
+            screen_fi = USART1_RX_BUF[1];
+            flag_phase = 1;
+            ua = 1;
+            printf("message.txt=\"已设置相位差:%d°\"\xff\xff\xff", screen_fi * 5);
+            ua = 2;
+        }
+    }
+
     if(  (flag3==1) && (key==0) && (flag_no_adjust==0) )//完成一次波形解析，系统开始持续调整 A′、B′
 	{
 		HAL_GPIO_WritePin(LED0_GPIO_Port,LED0_Pin, GPIO_PIN_RESET);
@@ -420,7 +418,7 @@ int main(void)
 					flag_A_toggle=0;
 					flag_B_toggle=0;
 					flag_all_times=0;
-					//每一轮（16调整周期）完整调整结束后，重新开始计数
+					//每一轮完整调整结束后，重新开始计数
 				}
 				
         		/*········锁相初始相位扫描·······*/
@@ -536,9 +534,9 @@ int main(void)
 		
 		key=0;
 
-		// ua=2;
-		printf("正在采样并解析波形...\r\n");
-		// printf("message.txt=\"正在解析波形...\"\xff\xff\xff");
+		ua = 1;
+		printf("message.txt=\"正在解析波形...\"\xff\xff\xff");
+		ua = 2;
 
 		adjust(10000);
 		ADC_DMA_Trig( ADC1_DMA_Size); //启动 ADC DMA 采样	
@@ -660,8 +658,12 @@ int main(void)
 // 				// ua=2;
 // 		}
 
-		// ua=2;
-		// printf("message.txt=\"分解完成！\"\xff\xff\xff");
+		// 屏幕显示频率和完成状态
+		ua = 1;
+		printf("t0.txt=\"%.2fkHz\"\xff\xff\xff", (float)Basic_Freq[0] / 1000.0f);
+		printf("t1.txt=\"%.2fkHz\"\xff\xff\xff", (float)Basic_Freq[1] / 1000.0f);
+		printf("message.txt=\"分离完成\"\xff\xff\xff");
+		ua = 2;
 		flag_phase=0;
 		flag3=1;
 		wave_A_exist=1;

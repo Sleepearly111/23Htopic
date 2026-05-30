@@ -22,6 +22,7 @@
 #include "stm32f4xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "usart.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -41,12 +42,15 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN PV */
-
+/* 串口屏接收缓冲与状态（定义在 main.c） */
+extern uint8_t  USART1_RX_BUF[];
+extern uint16_t USART1_RX_STA;
+#define USART1_REC_LEN 32
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN PFP */
-
+void USART1_IRQ_User_Handler(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -249,7 +253,7 @@ void EXTI4_IRQHandler(void)
 void USART1_IRQHandler(void)
 {
   /* USER CODE BEGIN USART1_IRQn 0 */
-
+  USART1_IRQ_User_Handler();   /* 逐字节接收串口屏数据，状态机解析 */
   /* USER CODE END USART1_IRQn 0 */
   HAL_UART_IRQHandler(&huart1);
   /* USER CODE BEGIN USART1_IRQn 1 */
@@ -300,5 +304,57 @@ void DMA2_Stream0_IRQHandler(void)
 }
 
 /* USER CODE BEGIN 1 */
+
+/*
+ * USART1 RXNE 中断处理——串口屏逐字节接收状态机
+ * 与 H题-Code usart.c 中 USART2_IRQHandler 完全一致的逻辑，HAL 版本。
+ * 帧格式: [数据字节 ...] 0xFF 0xFF 0xFF
+ * USART1_RX_STA:
+ *   bit15  = 帧接收完成（main 的 while 里轮询此位）
+ *   bit14  = 已收到第二个 0xFF
+ *   bit13  = 已收到第一个 0xFF
+ *   bit12~0= 已收到的有效数据字节数
+ */
+void USART1_IRQ_User_Handler(void)
+{
+    uint8_t res;
+
+    if (__HAL_UART_GET_FLAG(&huart1, UART_FLAG_RXNE) == RESET)
+        return;
+
+    res = (uint8_t)(huart1.Instance->DR & 0xFF);   /* 读 DR 自动清 RXNE */
+
+    if ((USART1_RX_STA & 0x8000) == 0)             /* 帧尚未完成 */
+    {
+        if (USART1_RX_STA & 0x4000)                /* 已收到第二个 0xFF */
+        {
+            if (res != 0xFF)
+                USART1_RX_STA = 0;                  /* 出错，重新开始 */
+            else
+                USART1_RX_STA |= 0x8000;            /* 第三个 0xFF：帧完成 */
+        }
+        else if (USART1_RX_STA & 0x2000)           /* 已收到第一个 0xFF */
+        {
+            if (res != 0xFF)
+                USART1_RX_STA = 0;                  /* 出错，重新开始 */
+            else
+                USART1_RX_STA |= 0x4000;            /* 第二个 0xFF */
+        }
+        else                                        /* 普通数据字节 */
+        {
+            if (res == 0xFF)
+            {
+                USART1_RX_STA |= 0x2000;            /* 第一个 0xFF */
+            }
+            else
+            {
+                USART1_RX_BUF[USART1_RX_STA & 0x1FFF] = res;
+                USART1_RX_STA++;
+                if ((USART1_RX_STA & 0x1FFF) >= USART1_REC_LEN)
+                    USART1_RX_STA = 0;              /* 缓冲溢出，重新开始 */
+            }
+        }
+    }
+}
 
 /* USER CODE END 1 */
