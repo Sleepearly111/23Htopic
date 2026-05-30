@@ -65,8 +65,8 @@ void Get_AUTO_RST_Mode_Data(uint16_t* outputdata, uint8_t chnum);
  */
 #define ADS8688_RST_H()      HAL_GPIO_WritePin(ADS8688_RST_GPIO_Port, ADS8688_RST_Pin, GPIO_PIN_SET)
 #define ADS8688_RST_L()      HAL_GPIO_WritePin(ADS8688_RST_GPIO_Port, ADS8688_RST_Pin, GPIO_PIN_RESET)
-#define ADS8688_CONVST_H()   HAL_GPIO_WritePin(ADS8688_CONVST_GPIO_Port, ADS8688_CONVST_Pin, GPIO_PIN_SET)
-#define ADS8688_CONVST_L()   HAL_GPIO_WritePin(ADS8688_CONVST_GPIO_Port, ADS8688_CONVST_Pin, GPIO_PIN_RESET)
+#define ADS8688_DAISY_H()   HAL_GPIO_WritePin(ADS8688_DAISY_GPIO_Port, ADS8688_DAISY_Pin, GPIO_PIN_SET)
+#define ADS8688_DAISY_L()   HAL_GPIO_WritePin(ADS8688_DAISY_GPIO_Port, ADS8688_DAISY_Pin, GPIO_PIN_RESET)
 #define ADS8688_CS_H()       HAL_GPIO_WritePin(ADS8688_CS_GPIO_Port, ADS8688_CS_Pin, GPIO_PIN_SET)
 #define ADS8688_CS_L()       HAL_GPIO_WritePin(ADS8688_CS_GPIO_Port, ADS8688_CS_Pin, GPIO_PIN_RESET)
 #define ADS8688_SCLK_H()     HAL_GPIO_WritePin(ADS8688_SCLK_GPIO_Port, ADS8688_SCLK_Pin, GPIO_PIN_SET)
@@ -78,8 +78,8 @@ void Get_AUTO_RST_Mode_Data(uint16_t* outputdata, uint8_t chnum);
 // Backward-compatible pin aliases
 #define RST_PD_H   ADS8688_RST_H()
 #define RST_PD_L   ADS8688_RST_L()
-#define DAISY_IN_H ADS8688_CONVST_H()
-#define DAISY_IN_L ADS8688_CONVST_L()
+#define DAISY_IN_H ADS8688_DAISY_H()
+#define DAISY_IN_L ADS8688_DAISY_L()
 #define nCS_H      ADS8688_CS_H()
 #define nCS_L      ADS8688_CS_L()
 #define SCLK_H     ADS8688_SCLK_H()

@@ -61,7 +61,7 @@ void MX_GPIO_Init(void)
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOD, AD9833B_FSYNC_Pin|AD9833B_SCLK_Pin|AD9833B_SDATA_Pin|ADS8688_RST_Pin
-                          |ADS8688_CONVST_Pin|ADS8688_CS_Pin|ADS8688_SCLK_Pin|ADS8688_SDI_Pin, GPIO_PIN_RESET);
+                          |ADS8688_DAISY_Pin|ADS8688_CS_Pin|ADS8688_SCLK_Pin|ADS8688_SDI_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pins : KEY1_Pin KEY0_Pin */
   GPIO_InitStruct.Pin = KEY1_Pin|KEY0_Pin;
@@ -89,9 +89,9 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : AD9833B_FSYNC_Pin AD9833B_SDATA_Pin ADS8688_RST_Pin ADS8688_CONVST_Pin
+  /*Configure GPIO pins : AD9833B_FSYNC_Pin AD9833B_SDATA_Pin ADS8688_RST_Pin ADS8688_DAISY_Pin
                            ADS8688_CS_Pin ADS8688_SCLK_Pin ADS8688_SDI_Pin */
-  GPIO_InitStruct.Pin = AD9833B_FSYNC_Pin|AD9833B_SDATA_Pin|ADS8688_RST_Pin|ADS8688_CONVST_Pin
+  GPIO_InitStruct.Pin = AD9833B_FSYNC_Pin|AD9833B_SDATA_Pin|ADS8688_RST_Pin|ADS8688_DAISY_Pin
                           |ADS8688_CS_Pin|ADS8688_SCLK_Pin|ADS8688_SDI_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;

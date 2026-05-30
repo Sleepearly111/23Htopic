@@ -99,7 +99,7 @@ extern uint8_t force;
 //force=1 写频率字
 
 #define step_beishu 4
-uint8_t flag_90[2]={0};
+uint8_t flag_90[2]={0};//初始相位扫描是否完成
 uint8_t flag_200ms=0;//每200ms一次调整 由TIM7置1
 extern	uint16_t v_suoxiang[2];//锁相检测模块采到的两个通道电压值
 float final_v[2]={0};//上一次锁相检测电压，用于计算变化量
@@ -411,11 +411,6 @@ int main(void)
 								
 								
 					}
-//          		temp1=((float)v_suoxiang[1]-32767.0f)/32767.0f*5120.0f;
-//					D_Vot[1]=temp1-final_v[1];
-//					final_v[1]=temp1;
-//					printf("message.txt=\"D_Vot0=%.3f,delay_flag[0]=%d,D_Vot1=%.3f,delay_flag[1]=%d,\"\xff\xff\xff",D_Vot[0],delay_flag[0],D_Vot[1],delay_flag[1]);
-					//if(D_Vot[0]<-)
 				}
 
         		/*·········清零轮次计数·········*/	
@@ -425,86 +420,11 @@ int main(void)
 					flag_A_toggle=0;
 					flag_B_toggle=0;
 					flag_all_times=0;
-					//每一轮完整调整结束后，重新开始计数
+					//每一轮（16调整周期）完整调整结束后，重新开始计数
 				}
 				
-				// /*··········FFT 幅值检测·········*/
-				// {
-				// 	for(i=0;i<FFT_LENGTH;i++)
-				// 	{
-				// 		ADC1_value[i]=ADC1_ConvertedValue[i];
-				// 	}
-					
-				// 	for(i=0;i<FFT_LENGTH;i++)//准备 FFT 输入数据
-				// 	{
-				// 			fft_inputbuf1[2*i] = ADC1_value[ i ];//实部为ADC采样值
-				// 			fft_inputbuf1[2*i+1]=0;//虚部全部为0
-				// 	}
-					
-				// 	//执行 FFT
-				// 	arm_cfft_f32(&arm_cfft_sR_f32_len1024 , fft_inputbuf1 , 0 , 1);//做 1024 点复数 FFT
-				// 	arm_cmplx_mag_f32(fft_inputbuf1,Amplitude_Data1,FFT_LENGTH/2);	//把 FFT 结果从复数变成幅值
-					
-				// 	if(Basic_Freq[0]>160000)
-				// 	{
-				// 		Basic_Freq[0]-=625;
-				// 	}
-				// 	if(Basic_Freq[1]>160000)
-				// 	{
-				// 		Basic_Freq[1]-=625;
-				// 	}
-					
-				// 	//判断 A、B 对应频点的幅值是否足够
-				// 	if(Amplitude_Data1[Basic_Freq[0]/625]<200000)
-				// 	{
-				// 		wave_flag=0;
-				// 		AD9833_Reset();
-				// 		wave_A_exist=0;//幅值小于阈值就认为不存在
-				// 	}
-				// 	else
-				// 	{
-				// 		if(wave_A_exist==0)//检测到 A 存在，则重新打开 A′ 输出
-				// 		{
-				// 			force=1;
-				// 			adjust_channel_freq(0,real_freq_word[0],Wave_Type[0]);
-				// 			wave_A_exist=1;
-				// 			flag_90[0]=0;
-				// 			flag_90_0[0]=0;
-				// 			Vot_old[0] = 0;
-				// 		}
-				// 	}
-					
-				// 	if(Amplitude_Data1[Basic_Freq[1]/625]<200000)
-				// 	{
-				// 		wave_flag=1;
-				// 		AD9833_Reset();
-				// 		wave_B_exist=0;//幅值小于阈值就认为不存在
-				// 	}
-				// 	else
-				// 	{
-				// 		if(wave_B_exist==0)//检测到B存在，则重新打开B'输出
-				// 		{
-				// 			force=1;
-				// 			adjust_channel_freq(1,real_freq_word[1],Wave_Type[1]);
-				// 			wave_B_exist=1;
-				// 			flag_90[1]=0;
-				// 			flag_90_0[1]=0;
-				// 			Vot_old[1] = 0;
-				// 		}
-				// 	}
-					
-				// 	if(Basic_Freq[0]>160000)
-				// 	{
-				// 		Basic_Freq[0]+=625;
-				// 	}
-				// 	if(Basic_Freq[1]>160000)
-				// 	{
-				// 		Basic_Freq[1]+=625;
-				// 	}
-				// }
-
         		/*········锁相初始相位扫描·······*/
-				// {
+				{
 				// 	//ua=1;	
 				// 	if(flag_90[0]==0 || flag_90[1]==0)
 				// 	{		
@@ -566,8 +486,7 @@ int main(void)
 						
 				// 			Vot_old[1]=Vot_new[1];		
 				// 	}
-				// 	//ua=2;
-				// }
+				}
       		}
 			else
 			{
@@ -599,8 +518,8 @@ int main(void)
 	{
 		HAL_GPIO_WritePin(LED1_GPIO_Port, LED1_Pin, GPIO_PIN_RESET);//D2点亮
 		//重新开始识别和锁相
-		flag_90[0]=0;
-		flag_90[1]=0;
+		flag_90[0]=1;
+		flag_90[1]=1;
 		flag_90_0[0]=0;
 		flag_90_0[1]=0;
 		flag_no_adjust=0;
@@ -657,18 +576,14 @@ int main(void)
 		//A
 		freq_word=2684355.0f/100000.0f*Basic_Freq[0];
 		real_freq_word[0]=(int)(freq_word);//向下取整
-		real_freq_word[2]=real_freq_word[0]+1; //较高的频率字
-		// real_freq_word[0]=(int)(freq_word+0.1);//较低的频率字
-		// real_freq_word[2]=real_freq_word[0]+1; //较高的频率字
-		
+		real_freq_word[2]=real_freq_word[0]+1; //较高的频率字、
 		delay_flag[0]=4-(int)(	(freq_word-real_freq_word[0])/0.25f+0.5f	)	;//控制频率字切换的节奏
-		delay_flag[0]*=step_beishu;				
+		delay_flag[0]*=step_beishu;		
+
 		//B
 		freq_word=2684355.0f/100000.0f*Basic_Freq[1];
 		real_freq_word[1]=(int)(freq_word);//较低的频率字
 		real_freq_word[3]=real_freq_word[1]+1; //较高的频率字
-		// real_freq_word[1]=(int)(freq_word+0.1);
-		// real_freq_word[3]=real_freq_word[1]+1;		
 		
 		delay_flag[1]=4-(int)(	(freq_word-real_freq_word[1])/0.25f+0.5f	)	;		
 		delay_flag[1]*=step_beishu;
@@ -678,9 +593,7 @@ int main(void)
 		flag_B_now_times=delay_flag[1];
 		flag_all_times=0;
 
-		// real_freq_word[0]=Basic_Freq[0];
-		// real_freq_word[1]=Basic_Freq[1];
-//		ua=2;
+//		ua=1;
 		printf("A频率字为：%ld和%ld  B频率字为：%ld和%ld \r\n",real_freq_word[0],real_freq_word[2],real_freq_word[1],real_freq_word[3]);
 		printf("A延时数为：%d  B延时数为：%d \r\n",delay_flag[0],delay_flag[1]);
 		//printf("message.txt=\" A'频率字为：%ld和%ld  B'频率字为：%ld和%ld \"\xff\xff\xff",real_freq_word[0],real_freq_word[2],real_freq_word[1],real_freq_word[3]);
