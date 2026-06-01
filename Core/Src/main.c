@@ -45,6 +45,8 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+#define TIM3_ADC_TRGO_PSC 0U
+#define TIM3_ADC_TRGO_ARR 839U
 
 /* USER CODE END PD */
 
@@ -101,7 +103,7 @@ extern uint8_t force;
 #define step_beishu 4
 uint8_t flag_90[2]={0};//初始相位扫描是否完成
 uint8_t flag_200ms=0;//每200ms一次调整 由TIM7置1
-extern	uint16_t v_suoxiang[2];//锁相检测模块采到的两个通道电压值
+extern	volatile uint16_t v_suoxiang[2];//锁相检测模块采到的两个通道电压值
 float final_v[2]={0};//上一次锁相检测电压，用于计算变化量
 
 /* ---- 串口屏接收（USART1）---- */
@@ -221,11 +223,11 @@ int main(void)
   /* USER CODE BEGIN 2 */
 	setvbuf(stdout, NULL, _IONBF, 0);//让printf()尽量立刻进入_write()发送。
 	setvbuf(stderr, NULL, _IONBF, 0);
-
-  TIM3_Config(100000);
-  HAL_TIM_Base_Start_IT(&htim7);
+  
   ads8688_set();
   AD9833_Init();
+  HAL_TIM_Base_Start(&htim3);
+  HAL_TIM_Base_Start_IT(&htim7);
 
   HAL_GPIO_WritePin(LED0_GPIO_Port,LED0_Pin, GPIO_PIN_SET);
   HAL_GPIO_WritePin(LED1_GPIO_Port,LED1_Pin, GPIO_PIN_SET);
@@ -309,7 +311,7 @@ int main(void)
 					/*···········A'·············*/	
 					if(wave_A_exist==1)
 					{
-						temp1=((float)v_suoxiang[0]-32767.0f)/32767.0f*5120.0f;//把锁相 ADC 值转换成电压、
+						temp1=((float)v_suoxiang[0]-32767.0f)/32768.0f*5120.0f;//把锁相 ADC 值转换成电压、
 						printf("%.3f\r\n",temp1);
 						D_Vot[0]=temp1-final_v[0];//计算差值
 						final_v[0]=temp1;
@@ -360,7 +362,7 @@ int main(void)
 					/*···········B'·············*/
 					if(wave_B_exist==1)
 					{
-						temp1=((float)v_suoxiang[1]-32767.0f)/32767.0f*5120.0f;
+						temp1=((float)v_suoxiang[1]-32767.0f)/32768.0f*5120.0f;
 						D_Vot[1]=temp1-final_v[1];
 						final_v[1]=temp1;
 						
@@ -536,9 +538,8 @@ int main(void)
 
 		ua = 1;
 		printf("message.txt=\"正在解析波形...\"\xff\xff\xff");
-		ua = 2;
 
-		adjust(10000);
+		adjust_adc_sample_freq(100000);
 		ADC_DMA_Trig( ADC1_DMA_Size); //启动 ADC DMA 采样	
 		HAL_Delay(30);
 		for(i=0;i<FFT_LENGTH;i++)
@@ -591,12 +592,6 @@ int main(void)
 		flag_B_now_times=delay_flag[1];
 		flag_all_times=0;
 
-//		ua=1;
-		printf("A频率字为：%ld和%ld  B频率字为：%ld和%ld \r\n",real_freq_word[0],real_freq_word[2],real_freq_word[1],real_freq_word[3]);
-		printf("A延时数为：%d  B延时数为：%d \r\n",delay_flag[0],delay_flag[1]);
-		//printf("message.txt=\" A'频率字为：%ld和%ld  B'频率字为：%ld和%ld \"\xff\xff\xff",real_freq_word[0],real_freq_word[2],real_freq_word[1],real_freq_word[3]);
-		//printf("message.txt=\" A'延时数为：%d  B'延时数为：%d \"\xff\xff\xff",delay_flag[0],delay_flag[1]);			
-		
 		/*··········用户设置相位差控制···········*/	
 // 		if(flag_phase==1)
 // 		{
@@ -663,7 +658,7 @@ int main(void)
 		printf("t0.txt=\"%.2fkHz\"\xff\xff\xff", (float)Basic_Freq[0] / 1000.0f);
 		printf("t1.txt=\"%.2fkHz\"\xff\xff\xff", (float)Basic_Freq[1] / 1000.0f);
 		printf("message.txt=\"分离完成\"\xff\xff\xff");
-		ua = 2;
+
 		flag_phase=0;
 		flag3=1;
 		wave_A_exist=1;

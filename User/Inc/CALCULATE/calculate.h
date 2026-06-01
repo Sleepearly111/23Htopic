@@ -10,7 +10,7 @@
 #define	k_Amp_3 2097152u  *  0.33f  /  3.3f  
 
 uint32_t test_f(void);
-void adjust(uint32_t f);
+void adjust_adc_sample_freq(uint32_t f);
 
 /* 找出最小值位置 */
 uint16_t Min_Float(float Mag[], uint16_t len);

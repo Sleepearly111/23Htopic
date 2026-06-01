@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ADS8688 负反馈部分代码审查报告</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --text: #18202a;
+      --muted: #657082;
+      --border: #d9dee7;
+      --high: #b42318;
+      --medium: #b45309;
+      --low: #2563eb;
+      --ok: #15803d;
+      --code: #111827;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      line-height: 1.58;
+    }
+
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 36px 22px 56px;
+    }
+
+    header {
+      margin-bottom: 26px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 22px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 30px;
+      line-height: 1.2;
+      letter-spacing: 0;
+    }
+
+    h2 {
+      margin: 34px 0 14px;
+      font-size: 21px;
+      letter-spacing: 0;
+    }
+
+    h3 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      letter-spacing: 0;
+    }
+
+    p {
+      margin: 8px 0;
+    }
+
+    .meta, .note {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin: 18px 0 4px;
+    }
+
+    .stat, section, .finding {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .stat {
+      padding: 14px;
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 24px;
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+
+    section {
+      padding: 18px;
+      margin: 14px 0;
+    }
+
+    .finding {
+      padding: 16px;
+      margin: 14px 0;
+    }
+
+    .finding header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 0 0 10px;
+      padding: 0;
+      border: 0;
+    }
+
+    .badge {
+      flex: 0 0 auto;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .high { background: var(--high); }
+    .medium { background: var(--medium); }
+    .low { background: var(--low); }
+    .ok { background: var(--ok); }
+
+    ul {
+      margin: 8px 0 0 22px;
+      padding: 0;
+    }
+
+    li {
+      margin: 5px 0;
+    }
+
+    code, pre {
+      font-family: "Cascadia Mono", Consolas, monospace;
+    }
+
+    code {
+      color: var(--code);
+      background: #eef1f6;
+      border: 1px solid #dfe5ef;
+      border-radius: 4px;
+      padding: 1px 4px;
+      font-size: 0.94em;
+    }
+
+    pre {
+      overflow-x: auto;
+      background: #101827;
+      color: #e5edf7;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      background: var(--panel);
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #eef2f7;
+    }
+
+    a {
+      color: #0f5db8;
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 760px) {
+      main { padding: 24px 14px 42px; }
+      .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .finding header { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ADS8688 负反馈部分代码审查报告</h1>
+    <p class="meta">工程：<code>D:\study\DS2026\test0\test0</code>；审查日期：2026-06-01</p>
+    <p>本报告聚焦负反馈链路中 ADS8688 的初始化、自动扫描采样、TIM7 中断读取、主循环反馈计算、量程换算和潜在竞态问题。</p>
+    <div class="summary">
+      <div class="stat"><strong>3</strong><span>高风险问题</span></div>
+      <div class="stat"><strong>4</strong><span>中风险问题</span></div>
+      <div class="stat"><strong>3</strong><span>低风险/维护问题</span></div>
+      <div class="stat"><strong>0</strong><span>已直接修改固件源码</span></div>
+    </div>
+  </header>
+
+  <section>
+    <h2>结论摘要</h2>
+    <p>ADS8688 的基本配置方向是合理的：上电后调用 <code>ads8688_set()</code>，启用 CH0/CH1 自动扫描，关闭 CH2-CH7，量程寄存器设置为 <code>0x01</code>，与代码中按 ±5.12 V 换算的意图基本一致。</p>
+    <p>主要 bug 风险不在寄存器地址本身，而在运行时使用方式：ADS8688 软件 SPI 同时被 TIM7 中断和主循环访问，且共享采样值没有 <code>volatile</code>、没有临界区快照。负反馈用到的 <code>v_suoxiang[]</code> 可能出现旧值、半更新值或被并发读写打断的值，从而导致误调频率字和延时节奏。</p>
+  </section>
+
+  <section>
+    <h2>负反馈 ADS8688 数据链路</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>阶段</th>
+          <th>代码位置</th>
+          <th>当前行为</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>初始化</td>
+          <td><code>Core/Src/main.c:224-227</code>，<code>User/Src/ADS8688.c:10-27</code></td>
+          <td>启动 TIM3、TIM7，随后配置 ADS8688 自动扫描 CH0/CH1。</td>
+        </tr>
+        <tr>
+          <td>ADS8688 配置</td>
+          <td><code>User/Src/ADS8688.c:20-26</code></td>
+          <td><code>0x02=0xFC</code> 关闭 CH2-CH7；<code>0x01=0x03</code> 启用 CH0/CH1；CH0/CH1 range 写 <code>0x01</code>；进入 <code>AUTO_RST</code>。</td>
+        </tr>
+        <tr>
+          <td>定时采样</td>
+          <td><code>Core/Src/tim.c:263-277</code></td>
+          <td>TIM7 周期中断中置 <code>flag_200ms</code>，并调用 <code>Get_AUTO_RST_Mode_Data(v_suoxiang, 2)</code>。</td>
+        </tr>
+        <tr>
+          <td>负反馈使用</td>
+          <td><code>Core/Src/main.c:304-364</code></td>
+          <td>主循环看到 <code>flag_200ms==1</code> 后，用 <code>v_suoxiang[0/1]</code> 换算电压并计算 <code>D_Vot</code>，再调整 <code>delay_flag</code> 和 <code>real_freq_word</code>。</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <h2>问题清单</h2>
+
+  <article class="finding">
+    <header>
+      <h3>1. ADS8688 软件 SPI 在 TIM7 中断和主循环中并发访问，可能破坏一次完整读帧</h3>
+      <span class="badge high">高风险</span>
+    </header>
+    <p><strong>位置：</strong><code>Core/Src/tim.c:263-277</code>，<code>User/Src/CALCULATE/pid_phase.c:26-43</code>，<code>Core/Src/main.c:569</code></p>
+    <p>TIM7 回调在中断上下文中调用 <code>Get_AUTO_RST_Mode_Data()</code>，主循环也会通过 <code>get_phaseV()</code> 调同一个 ADS8688 读函数。该驱动是 GPIO 软件 SPI，没有总线锁，也没有关闭 TIM7 中断保护。若 TIM7 在主循环读 ADS8688 的 32/64 个 SCLK 过程中打断，会嵌套拉低 CS、继续打 SCLK，自动扫描序列和本次读出的 CH0/CH1 数据都可能错位。</p>
+    <p><strong>影响：</strong>负反馈可能拿到错通道、旧通道或拼接错误的数据，表现为延时数抖动、频率字误增减、锁相点漂移。</p>
+    <p><strong>建议：</strong>ADS8688 只保留一个访问入口。推荐在 TIM7 中断里只置采样请求标志，实际软件 SPI 读取放到主循环执行；或者所有 ADS8688 访问前后用临界区保护，并禁止中断内读 SPI。</p>
+  </article>
+
+  <article class="finding">
+    <header>
+      <h3>2. ISR 与主循环共享变量未声明 volatile，且没有原子快照</h3>
+      <span class="badge high">高风险</span>
+    </header>
+    <p><strong>位置：</strong><code>Core/Src/tim.c:28-30</code>，<code>Core/Src/main.c:103-104</code>，<code>Core/Src/main.c:304-364</code></p>
+    <p><code>flag_200ms</code> 由 TIM7 中断写、主循环读写；<code>v_suoxiang[]</code> 由 TIM7 中断写、主循环读。但定义处是普通 <code>uint8_t</code>/<code>uint16_t</code>，主循环也没有在临界区复制两个通道值。</p>
+    <p><strong>影响：</strong>编译优化时主循环可能看不到最新标志；即使当前优化等级下暂时正常，也存在 CH0 已更新、CH1 未更新时被主循环读取的风险。</p>
+    <p><strong>建议：</strong>至少改为 <code>volatile uint8_t flag_200ms</code>、<code>volatile uint16_t v_suoxiang[2]</code>。主循环消费时先关中断复制本地快照，再清标志。</p>
+    <pre><code>uint16_t sample[2];
+__disable_irq();
+sample[0] = v_suoxiang[0];
+sample[1] = v_suoxiang[1];
+flag_200ms = 0;
+__enable_irq();</code></pre>
+  </article>
+
+  <article class="finding">
+    <header>
+      <h3>3. 在最高优先级 TIM7 ISR 中执行大量 HAL GPIO 翻转，实时性和系统响应风险较高</h3>
+      <span class="badge high">高风险</span>
+    </header>
+    <p><strong>位置：</strong><code>Core/Src/tim.c:135</code>，<code>Core/Src/tim.c:263-277</code>，<code>User/Src/ADS8688.c:105-122</code>，<code>User/Src/ADS8688.c:191-224</code></p>
+    <p>TIM7 中断优先级配置为 <code>0,0</code>，回调内读两个 ADS8688 通道。每个通道需要发送 16 个 SCLK 并读取 16 个 SCLK，两通道至少 64 次时钟翻转，还夹杂大量 <code>HAL_GPIO_WritePin()</code>/<code>HAL_GPIO_ReadPin()</code> 调用。</p>
+    <p><strong>影响：</strong>会拉长最高优先级中断占用时间，影响 UART、DMA 完成回调、系统 tick 等其它任务；也会让负反馈时序受 HAL GPIO 调用耗时影响。</p>
+    <p><strong>建议：</strong>TIM7 ISR 只置位，例如 <code>ads8688_sample_request = 1</code>；主循环完成采样和滤波。若必须定时精确采样，建议迁移到硬件 SPI + DMA 或硬件定时触发方案。</p>
+  </article>
+
+  <article class="finding">
+    <header>
+      <h3>4. TIM7 可能先于 ADS8688 配置完成而运行</h3>
+      <span class="badge medium">中风险</span>
+    </header>
+    <p><strong>位置：</strong><code>Core/Src/main.c:224-227</code></p>
+    <p>当前顺序是 <code>TIM3_Config()</code>、<code>HAL_TIM_Base_Start_IT(&amp;htim7)</code>、<code>ads8688_set()</code>。虽然 TIM7 周期约 200 ms，通常不会马上触发，但从设计上看，采样定时器应在 ADS8688 完成初始化和读回校验后再启动。</p>
+    <p><strong>影响：</strong>在调试、改定时周期或初始化耗时增加时，可能出现第一次采样发生在 ADS8688 未进入自动扫描模式之前。</p>
+    <p><strong>建议：</strong>调整为先 <code>ads8688_set()</code>，确认读回成功后再启动 TIM7。</p>
+  </article>
+
+  <article class="finding">
+    <header>
+      <h3>5. ADS8688 初始化读回值被忽略，配置失败不会进入故障处理</h3>
+      <span class="badge medium">中风险</span>
+    </header>
+    <p><strong>位置：</strong><code>User/Src/ADS8688.c:16</code>，<code>User/Src/ADS8688.c:178-188</code></p>
+    <p><code>ADS8688A_INIT()</code> 写 <code>0x01=0xFF</code> 后读回并返回，但调用方只保存到全局 <code>test</code>，没有判断。后续写 CH0/CH1 enable、power-down、range 也没有读回确认。</p>
+    <p><strong>影响：</strong>ADS8688 接线、供电、SDO、SPI 时序或寄存器写失败时，系统仍会进入负反馈，读数可能长期为 0、0xFFFF 或随机值。</p>
+    <p><strong>建议：</strong><code>ads8688_set()</code> 返回状态；至少校验 <code>0x01==0x03</code>、<code>0x02==0xFC</code>、<code>0x05==0x01</code>、<code>0x06==0x01</code>，失败时点灯/串口报错并禁止负反馈。</p>
+  </article>
+
+  <article class="finding">
+    <header>
+      <h3>6. 负反馈直接使用单次原始采样，8 mV 阈值对噪声和错帧较敏感</h3>
+      <span class="badge medium">中风险</span>
+    </header>
+    <p><strong>位置：</strong><code>Core/Src/main.c:311-364</code>，<code>User/Src/CALCULATE/pid_phase.c:26-43</code></p>
+    <p>初始化阶段的 <code>get_phaseV()</code> 会连续读 3 次取均值，但持续负反馈阶段直接使用 <code>v_suoxiang[]</code> 的一次采样。若锁相输出有纹波或 ADS8688 读数偶发错位，<code>D_Vot &gt; 8 mV</code> 或 <code>&lt; -8 mV</code> 很容易触发误动作。</p>
+    <p><strong>建议：</strong>负反馈阶段也使用固定长度均值、中值滤波或一阶低通；同时增加异常码过滤，例如连续两次 0x0000/0xFFFF 或突变超过物理上限则丢弃。</p>
+  </article>
+
+  <article class="finding">
+    <header>
+      <h3>7. 双极性换算常数建议使用 32768，并明确单位</h3>
+      <span class="badge medium">中风险</span>
+    </header>
+    <p><strong>位置：</strong><code>Core/Src/main.c:311</code>，<code>Core/Src/main.c:362</code>，<code>User/Src/CALCULATE/pid_phase.c:41-42</code></p>
+    <p>当前换算为 <code>(code - 32767) / 32767 * 5120</code>。ADS8688 是 16-bit ADC，双极性量程通常以中码 <code>0x8000</code> 作为 0 V，更稳妥的写法是用 <code>32768.0f</code>，并将 <code>5120.0f</code> 命名为 <code>ADS8688_RANGE_MV</code>。</p>
+    <p><strong>影响：</strong>现有误差约 1 LSB 量级，不是主要故障源，但会让零点偏置和阈值判断不够干净。</p>
+    <pre><code>#define ADS8688_BIPOLAR_ZERO_CODE 32768.0f
+#define ADS8688_RANGE_MV          5120.0f
+
+static float ads8688_code_to_mv(uint16_t code)
+{
+    return ((float)code - ADS8688_BIPOLAR_ZERO_CODE)
+           * ADS8688_RANGE_MV / ADS8688_BIPOLAR_ZERO_CODE;
+}</code></pre>
+  </article>
+
+  <article class="finding">
+    <header>
+      <h3>8. 量程配置代码与部分注释不一致，容易误导后续维护</h3>
+      <span class="badge low">低风险</span>
+    </header>
+    <p><strong>位置：</strong><code>User/Src/ADS8688.c:23-24</code>，<code>User/Src/ADS8688.c:49-53</code></p>
+    <p><code>Set_CH_Range_Select(..., 0x01)</code> 与 ±5.12 V 换算匹配；但行 23-24 的注释写成“±2.5*Vref”，而示例注释又写 <code>0x01 -&gt; ±1.25*Vref</code>。TI 产品页列出的双极性范围包含 ±10.24 V、±5.12 V、±2.56 V，当前 <code>0x01</code> 应对应 ±5.12 V。</p>
+    <p><strong>建议：</strong>统一注释为“CH0/CH1 输入范围：±5.12 V（±1.25*Vref）”。</p>
+  </article>
+
+  <article class="finding">
+    <header>
+      <h3>9. <code>get_phaseV()</code> 接收通道数参数，但内部数组固定为 2</h3>
+      <span class="badge low">低风险</span>
+    </header>
+    <p><strong>位置：</strong><code>User/Src/CALCULATE/pid_phase.c:26-43</code></p>
+    <p>函数签名允许传入任意 <code>chnum</code>，但内部 <code>t[2]</code>、<code>v[2]</code> 固定为 2。如果以后传入 <code>chnum &gt; 2</code>，<code>Get_AUTO_RST_Mode_Data(v, chnum)</code> 会越界写。</p>
+    <p><strong>建议：</strong>限制 <code>chnum &lt;= 2</code> 并返回错误；或者让数组大小与最大 ADS8688 通道数一致。</p>
+  </article>
+
+  <article class="finding">
+    <header>
+      <h3>10. <code>get_deltV()</code> 中累加器没有在每轮斜率计算前清零</h3>
+      <span class="badge low">低风险</span>
+    </header>
+    <p><strong>位置：</strong><code>User/Src/CALCULATE/pid_phase.c:53-97</code></p>
+    <p><code>first_error</code> 和 <code>second_error</code> 定义在外层循环前，每次 <code>j</code> 迭代后没有清零，下一轮会把上一轮均值继续带进去。该函数当前没有在主循环负反馈路径中直接调用，但属于同一 PID/锁相辅助模块，后续启用会得到错误斜率。</p>
+    <p><strong>建议：</strong>把两个累加器移动到 <code>for (j...)</code> 内部，或每轮开始显式置零；差值建议用 <code>labs()</code>。</p>
+  </article>
+
+  <section>
+    <h2>建议修复顺序</h2>
+    <ol>
+      <li>先移除 TIM7 ISR 内的 ADS8688 读操作，让 ISR 只置采样请求标志。</li>
+      <li>把 <code>flag_200ms</code>、<code>v_suoxiang</code> 或新的采样缓存声明为 <code>volatile</code>，主循环用临界区复制快照。</li>
+      <li>把 ADS8688 初始化改为可返回错误的接口，并读回关键寄存器。</li>
+      <li>统一 ADS8688 电压换算函数，使用 <code>32768.0f</code> 和具名量程常量。</li>
+      <li>给持续负反馈加入 3-5 点滤波和异常码过滤。</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>参考资料</h2>
+    <ul>
+      <li>TI ADS8688 产品页：16-bit、500 kSPS、8-channel SAR ADC，支持自动/手动扫描，通道独立可编程输入范围：±10.24 V、±5.12 V、±2.56 V、0-10.24 V、0-5.12 V。<a href="https://www.ti.com/product/ADS8688/part-details/ADS8688IDBTR">https://www.ti.com/product/ADS8688/part-details/ADS8688IDBTR</a></li>
+      <li>TI ADS8688 数据手册寄存器说明：命令寄存器用于 <code>AUTO_RST</code>/<code>MAN_Ch_n</code> 等模式，程序寄存器用于自动扫描序列、SDO 格式和通道量程选择。</li>
+    </ul>
+    <p class="note">说明：本报告只新增 HTML 文件，未直接修改工程固件源码。</p>
+  </section>
+</main>
+</body>
+</html>

@@ -52,25 +52,18 @@ static void TIM4_TestInit(uint32_t psc)
     htim4_test.Instance->EGR = TIM_EGR_UG;
 }
 
-void adjust(uint32_t f)
+//调整TIM3频率，即ADC1的采样频率
+//f:信号频率
+void adjust_adc_sample_freq(uint32_t f)
 {
 	
-	uint32_t arrr=f*64;	//理应的采样频率，一个周期size/2个点
-//	//f=200000;
-//	printf("波形频率：%ld\r\n",f);
-	
-		if((f*64)>640000+1)
+	uint32_t sample_f = f*64;// ADC采样频率；每个信号周期采64点，1024点FFT约包含16个周期
+		if((f*64)>=640000)
 		{
-			printf("等效\r\n");
-			
-			arrr=f/(64+1)*64;
-			
+			sample_f=640000;
 		}
-//		arrr=640000;
-//		printf("%ld\r\n",(int)arrr);
-		TIM3_Config(arrr);
-		HAL_Delay(50);
-		
+		TIM3_Freq_Set(sample_f);
+		HAL_Delay(50);	
 }
 
 

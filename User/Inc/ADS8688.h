@@ -7,7 +7,25 @@
 extern "C" {
 #endif
 
-void ads8688_set(void);//CH0 CH1进入自动扫描
+typedef enum {
+    ADS8688_OK = 0,
+    ADS8688_ERR_INIT,
+    ADS8688_ERR_AUTO_SEQ,
+    ADS8688_ERR_POWER_DOWN,
+    ADS8688_ERR_RANGE_CH0,
+    ADS8688_ERR_RANGE_CH1
+} ADS8688_Status_t;
+
+extern volatile uint8_t ads8688_sample_request;
+extern volatile uint8_t ads8688_data_ready;
+extern volatile uint8_t ads8688_fault;
+extern volatile uint16_t v_suoxiang[2];
+
+ADS8688_Status_t ads8688_set(void);//CH0 CH1进入自动扫描
+void ADS8688_Service(void);
+uint8_t ADS8688_BeginAccess(void);
+void ADS8688_EndAccess(void);
+float ADS8688_CodeToMilliVolt(uint16_t code);
 
 void Delay(uint32_t nCount);
 void ADS8688A_SPI_WB(uint8_t com);

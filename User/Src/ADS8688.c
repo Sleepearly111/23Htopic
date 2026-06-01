@@ -2,109 +2,171 @@
 
 uint8_t test;
 
-static void Enter_RESET_MODE(void)//软件复位模式，复位 program registers
+volatile uint8_t ads8688_sample_request = 0U;
+volatile uint8_t ads8688_data_ready = 0U;
+volatile uint8_t ads8688_fault = ADS8688_OK;
+volatile uint16_t v_suoxiang[2] = {0U, 0U};
+
+static uint8_t ads8688_busy = 0U;
+
+#define ADS8688_AUTO_SEQ_REG      0x01U
+#define ADS8688_POWER_DOWN_REG    0x02U
+#define ADS8688_RANGE_CH0_REG     0x05U
+#define ADS8688_RANGE_CH1_REG     0x06U
+#define ADS8688_AUTO_SEQ_CH0_CH1  0x03U
+#define ADS8688_POWER_DOWN_CH2_7  0xFCU
+#define ADS8688_RANGE_PM_5V12     0x01U
+
+static void Enter_RESET_MODE(void)
 {
     ADS8688A_WriteCommandReg(RST);
 }
 
-void ads8688_set(void)//CH0 CH1进入自动扫描
+static ADS8688_Status_t ADS8688_CheckRegister(uint8_t addr,
+                                              uint8_t expected,
+                                              ADS8688_Status_t error)
 {
+    if (ADS8688A_READ_Program_Register(addr) != expected) {
+        return error;
+    }
+
+    return ADS8688_OK;
+}
+
+ADS8688_Status_t ads8688_set(void)
+{
+    ADS8688_Status_t status = ADS8688_OK;
+
+    ads8688_sample_request = 0U;
+    ads8688_data_ready = 0U;
+    ads8688_fault = ADS8688_OK;
+
+    if (ADS8688_BeginAccess() == 0U) {
+        ads8688_fault = ADS8688_ERR_INIT;
+        return ADS8688_ERR_INIT;
+    }
+
     RST_PD_H;
     DAISY_IN_L;
     Delay(0x1FFFU);
 
     test = ADS8688A_INIT();
     Delay(0x1FFFU);
-
-    //只使能两个通道
-    ADS8688A_Write_Program_Register(0x02U, 0xFCU); //其他的不关闭，不用的通道进入低功耗状态
-    ADS8688A_Write_Program_Register(0x01U, 0x03U); // Enable CH0, CH1
-
-    Set_CH_Range_Select(0x05U, 0x01U); // 通道0的输入范围: +-2.5*Vref
-    Set_CH_Range_Select(0x06U, 0x01U); // 通道1的输入范围: +-2.5*Vref
-
-    AUTO_RST_Mode(); //进入自动扫描模式
-}
-
-/*
-void ads8688_example(void)//8通道转换示例
-{
-    RST_PD_H;
-    DAISY_IN_L;
-    Delay(0x1fff);
-    test=ADS8688_INIT();
-    Delay(0x1fff);
-    
-    ADS8688_Write_Program_Register(0x02,0x00);//所有通道退出低功耗状态
-    ADS8688_Write_Program_Register(0x01,0xff);//使能所有通道
-    
-    Set_CH_Range_Select(0X05,0x02);//设置通道0的输入范围：0.625*Vref
-    Set_CH_Range_Select(0X06,0x02);//设置通道1的输入范围：0.625*Vref
-    Set_CH_Range_Select(0X07,0x02);//设置通道2的输入范围：0.625*Vref
-    Set_CH_Range_Select(0X08,0x02);//设置通道3的输入范围：0.625*Vref
-    Set_CH_Range_Select(0X09,0x02);//设置通道4的输入范围：0.625*Vref
-    Set_CH_Range_Select(0X0a,0x02);//设置通道5的输入范围：0.625*Vref
-    Set_CH_Range_Select(0X0b,0x02);//设置通道6的输入范围：0.625*Vref
-    Set_CH_Range_Select(0X0c,0x02);//设置通道7的输入范围：0.625*Vref
-    //0x00 -> +-2.5*Vref
-    //0x01 -> +-1.25*Vref
-    //0x02 -> +-0.625*Vref
-    //0x05 -> +2.5*Vref
-    //0x06 -> +1.25*Vref
-
-    AUTO_RST_Mode();//进入自动扫描模式
-    while(1)
-    {
-        Get_AUTO_RST_Mode_Data(value,8);//自动扫描模式，自动扫描并转换8通道。转换数据存与Value数组中
+    if (test != 0xFFU) {
+        status = ADS8688_ERR_INIT;
+        goto done;
     }
-}
-*/
 
-/*
-int main(void)//读取单通道数据示例
+    ADS8688A_Write_Program_Register(ADS8688_POWER_DOWN_REG, ADS8688_POWER_DOWN_CH2_7);
+    Delay(0x100U);
+    status = ADS8688_CheckRegister(ADS8688_POWER_DOWN_REG,
+                                   ADS8688_POWER_DOWN_CH2_7,
+                                   ADS8688_ERR_POWER_DOWN);
+    if (status != ADS8688_OK) {
+        goto done;
+    }
+
+    ADS8688A_Write_Program_Register(ADS8688_AUTO_SEQ_REG, ADS8688_AUTO_SEQ_CH0_CH1);
+    Delay(0x100U);
+    status = ADS8688_CheckRegister(ADS8688_AUTO_SEQ_REG,
+                                   ADS8688_AUTO_SEQ_CH0_CH1,
+                                   ADS8688_ERR_AUTO_SEQ);
+    if (status != ADS8688_OK) {
+        goto done;
+    }
+
+    Set_CH_Range_Select(ADS8688_RANGE_CH0_REG, ADS8688_RANGE_PM_5V12);
+    Delay(0x100U);
+    status = ADS8688_CheckRegister(ADS8688_RANGE_CH0_REG,
+                                   ADS8688_RANGE_PM_5V12,
+                                   ADS8688_ERR_RANGE_CH0);
+    if (status != ADS8688_OK) {
+        goto done;
+    }
+
+    Set_CH_Range_Select(ADS8688_RANGE_CH1_REG, ADS8688_RANGE_PM_5V12);
+    Delay(0x100U);
+    status = ADS8688_CheckRegister(ADS8688_RANGE_CH1_REG,
+                                   ADS8688_RANGE_PM_5V12,
+                                   ADS8688_ERR_RANGE_CH1);
+    if (status != ADS8688_OK) {
+        goto done;
+    }
+
+    AUTO_RST_Mode();
+
+done:
+    ADS8688_EndAccess();
+    ads8688_fault = (uint8_t)status;
+    return status;
+}
+
+uint8_t ADS8688_BeginAccess(void)
 {
-  RST_PD_H;
-  DAISY_IN_L;
-  Delay(0x1fff);
-  test = ADS8688A_INIT();
-  Delay(0x1fff);
+    if (ads8688_fault != ADS8688_OK) {
+        return 0U;
+    }
 
-  ADS8688A_Write_Program_Register(0x02,0x00);//所有通道退出低功耗状态
-  ADS8688A_Write_Program_Register(0x01,0xff);//使能所有通道
-  Set_CH_Range_Select(0X05,0x00);//设置通道0的输入范围：2.5*Vref
-  MAN_Ch_n_Mode(MAN_Ch_0);
-  while(1)
-  {
-    value[0]=Get_MAN_Ch_n_Mode_Data();//读取0通道数据，对应硬件通道的CH1
-  }
+    if (ads8688_busy != 0U) {
+        return 0U;
+    }
+
+    ads8688_busy = 1U;
+    return 1U;
 }
-*/
 
-/*
-int main(void) //读取辅助通道数据，即AUX通道，此通道为直接输入至ADC，无PGA，输入范围为0-4.096V。
+void ADS8688_EndAccess(void)
 {
-  RST_PD_H;
-  DAISY_IN_L;
-  Delay(0x1fff);
-  test = ADS8688A_INIT();
-  Delay(0x1fff);
-
-  MAN_Ch_n_Mode(MAN_AUX);
-  while(1)
-  {
-    value[0]=Get_MAN_Ch_n_Mode_Data();//读取辅助通道数据
-  }
+    ads8688_busy = 0U;
 }
-*/
 
-void AUTO_RST_Mode(void) //进入自动扫描模式
+float ADS8688_CodeToMilliVolt(uint16_t code)
+{
+    return ((float)code - 32768.0f) / 32768.0f * 5120.0f;
+}
+
+void ADS8688_Service(void)
+{
+    uint16_t sample[2];
+
+    if (ads8688_fault != ADS8688_OK) {
+        return;
+    }
+
+    if (ads8688_sample_request == 0U) {
+        return;
+    }
+
+    __disable_irq();
+    ads8688_sample_request = 0U;
+    __enable_irq();
+
+    if (ADS8688_BeginAccess() == 0U) {
+        return;
+    }
+
+    Get_AUTO_RST_Mode_Data(sample, 2U);
+
+    __disable_irq();
+    v_suoxiang[0] = sample[0];
+    v_suoxiang[1] = sample[1];
+    ads8688_data_ready = 1U;
+    __enable_irq();
+
+    ADS8688_EndAccess();
+}
+
+void AUTO_RST_Mode(void)
 {
     ADS8688A_WriteCommandReg(AUTO_RST);
 }
 
 void Get_AUTO_RST_Mode_Data(uint16_t* outputdata, uint8_t chnum)
 {
-    //读取扫描通道序列的AD转换数据code到变量数组中
+    if (outputdata == 0) {
+        return;
+    }
+
     for (uint8_t i = 0U; i < chnum; i++) {
         uint8_t datah;
         uint8_t datal;
@@ -116,7 +178,6 @@ void Get_AUTO_RST_Mode_Data(uint16_t* outputdata, uint8_t chnum)
         datal = ADS8688A_SPI_RB();
         nCS_H;
 
-       //高位在前，低位在后
         outputdata[i] = (uint16_t)(((uint16_t)datah << 8) | datal);
     }
 }
@@ -136,7 +197,7 @@ uint16_t Get_MAN_Ch_n_Mode_Data(void)
     return (uint16_t)(((uint16_t)datah << 8) | datal);
 }
 
-void MAN_Ch_n_Mode(uint16_t ch) //手动模式
+void MAN_Ch_n_Mode(uint16_t ch)
 {
     ADS8688A_WriteCommandReg(ch);
 }
@@ -149,7 +210,7 @@ void ADS8688A_Write_Program_Register(uint8_t Addr, uint8_t data)
     nCS_H;
 }
 
-void Set_CH_Range_Select(uint8_t ch, uint8_t range) //设置各个通道的范围
+void Set_CH_Range_Select(uint8_t ch, uint8_t range)
 {
     ADS8688A_Write_Program_Register(ch, range);
 }
@@ -167,7 +228,7 @@ uint8_t ADS8688A_READ_Program_Register(uint8_t Addr)
     return data;
 }
 
-void ADS8688A_WriteCommandReg(uint16_t command) //写ADS8688命令寄存器
+void ADS8688A_WriteCommandReg(uint16_t command)
 {
     nCS_L;
     ADS8688A_SPI_WB((uint8_t)((command >> 8) & 0xFFU));
@@ -182,8 +243,8 @@ uint8_t ADS8688A_INIT(void)
     Delay(0x1FFFU);
 
     Enter_RESET_MODE();
-    ADS8688A_Write_Program_Register(0x01U, 0xFFU);
-    i = ADS8688A_READ_Program_Register(0x01U);
+    ADS8688A_Write_Program_Register(ADS8688_AUTO_SEQ_REG, 0xFFU);
+    i = ADS8688A_READ_Program_Register(ADS8688_AUTO_SEQ_REG);
 
     return i;
 }

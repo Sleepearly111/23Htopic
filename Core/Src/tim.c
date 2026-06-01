@@ -22,14 +22,9 @@
 
 /* USER CODE BEGIN 0 */
 #include "ADS8688.h"
-#include "gpio.h"
 
-extern uint8_t flag_90[2];
-extern uint8_t flag_200ms;
-
-uint16_t v_suoxiang[2];
-
-static uint32_t TIM_GetAPB1TimerClock(void);
+extern volatile uint8_t flag_90[2];
+extern volatile uint8_t flag_200ms;
 /* USER CODE END 0 */
 
 TIM_HandleTypeDef htim3;
@@ -171,126 +166,25 @@ void HAL_TIM_Base_MspDeInit(TIM_HandleTypeDef* tim_baseHandle)
 }
 
 /* USER CODE BEGIN 1 */
-void TIM3_Config(uint32_t Fre)
-{
-    uint32_t tim_clk;
-    uint32_t div = 1;
-    uint32_t period;
-
-    TIM_ClockConfigTypeDef sClockSourceConfig = {0};
-    TIM_MasterConfigTypeDef sMasterConfig = {0};
-
-    if (Fre == 0)
-    {
-        return;
-    }
-
-    tim_clk = TIM_GetAPB1TimerClock();
-
-    while ((tim_clk / Fre / div) > 65535)
-    {
-        div++;
-    }
-
-    period = tim_clk / Fre / div - 1;
-
-    HAL_TIM_Base_Stop(&htim3);
-
-    htim3.Instance = TIM3;
-    htim3.Init.Prescaler = div - 1;
-    htim3.Init.CounterMode = TIM_COUNTERMODE_UP;
-    htim3.Init.Period = period;
-    htim3.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
-    htim3.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
-
-    if (HAL_TIM_Base_Init(&htim3) != HAL_OK)
-    {
-        Error_Handler();
-    }
-
-    sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
-
-    if (HAL_TIM_ConfigClockSource(&htim3, &sClockSourceConfig) != HAL_OK)
-    {
-        Error_Handler();
-    }
-
-    sMasterConfig.MasterOutputTrigger = TIM_TRGO_UPDATE;
-    sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
-
-    if (HAL_TIMEx_MasterConfigSynchronization(&htim3, &sMasterConfig) != HAL_OK)
-    {
-        Error_Handler();
-    }
-
-    __HAL_TIM_SET_COUNTER(&htim3, 0);
-
-    HAL_TIM_Base_Start(&htim3);
-}
-
-
-void TIM7_Int_Init(uint16_t arr, uint16_t psc)
-{
-    TIM_MasterConfigTypeDef sMasterConfig = {0};
-
-    HAL_TIM_Base_Stop_IT(&htim7);
-
-    htim7.Instance = TIM7;
-    htim7.Init.Prescaler = psc;
-    htim7.Init.CounterMode = TIM_COUNTERMODE_UP;
-    htim7.Init.Period = arr;
-    htim7.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
-
-    if (HAL_TIM_Base_Init(&htim7) != HAL_OK)
-    {
-        Error_Handler();
-    }
-
-    sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
-    sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
-
-    if (HAL_TIMEx_MasterConfigSynchronization(&htim7, &sMasterConfig) != HAL_OK)
-    {
-        Error_Handler();
-    }
-
-    __HAL_TIM_SET_COUNTER(&htim7, 0);
-
-    HAL_TIM_Base_Start_IT(&htim7);
-}
-
-
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
     if (htim->Instance == TIM7)
     {
-        // HAL_GPIO_TogglePin(LED0_GPIO_Port, LED0_Pin);
+        flag_200ms = 1U;
 
-        if (flag_200ms == 0)
-        {
-            flag_200ms = 1;
-
-            if (flag_90[0] == 1 && flag_90[1] == 1)
-            {
-                Get_AUTO_RST_Mode_Data(v_suoxiang, 2);
-            }
+        /*
+         * ADS8688 uses GPIO software SPI, so TIM7 ISR must only request
+         * a sample. The real read frame is executed in the main loop.
+         */
+        if ((flag_90[0] == 1U) && (flag_90[1] == 1U) && (ads8688_fault == ADS8688_OK)) {
+            ads8688_sample_request = 1U;
         }
     }
 }
 
-
-static uint32_t TIM_GetAPB1TimerClock(void)
+void TIM3_Freq_Set(uint32_t f)
 {
-    uint32_t pclk1 = HAL_RCC_GetPCLK1Freq();
-
-    if ((RCC->CFGR & RCC_CFGR_PPRE1) == RCC_HCLK_DIV1)
-    {
-        return pclk1;
-    }
-    else
-    {
-        return pclk1 * 2;
-    }
+  uint32_t arr = 84000000 / f - 1U;
+  __HAL_TIM_SET_AUTORELOAD(&htim3, arr);
 }
 /* USER CODE END 1 */
-

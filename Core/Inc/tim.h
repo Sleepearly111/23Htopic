@@ -44,8 +44,7 @@ void MX_TIM3_Init(void);
 void MX_TIM7_Init(void);
 
 /* USER CODE BEGIN Prototypes */
-void TIM3_Config(uint32_t Fre);
-void TIM7_Int_Init(uint16_t arr, uint16_t psc);
+void TIM3_Freq_Set(uint32_t f);
 /* USER CODE END Prototypes */
 
 #ifdef __cplusplus
