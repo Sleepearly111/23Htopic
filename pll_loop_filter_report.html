@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ADS8688 鉴相直流量 PI 环路滤波修改报告</title>
+  <style>
+    body{margin:0;background:#f6f8fb;color:#1f2933;font-family:"Microsoft YaHei","Segoe UI",Arial,sans-serif;line-height:1.65}
+    main{max-width:1080px;margin:0 auto;padding:32px 24px 56px}
+    h1,h2,h3{color:#102a43;line-height:1.25}
+    h1{margin:0 0 12px;font-size:30px}
+    h2{margin-top:32px;padding-bottom:8px;border-bottom:1px solid #d9e2ec;font-size:22px}
+    h3{margin-top:22px;font-size:17px}
+    code,pre{font-family:Consolas,"Courier New",monospace}
+    code{color:#0b7285;background:#e3fafc;border-radius:4px;padding:1px 5px}
+    pre{overflow-x:auto;background:#102a43;color:#f0f4f8;border-radius:8px;padding:16px;font-size:14px}
+    .summary{background:#fff;border:1px solid #d9e2ec;border-left:5px solid #2f9e44;border-radius:8px;padding:16px 18px;box-shadow:0 10px 25px rgba(16,42,67,.06)}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+    .card{background:#fff;border:1px solid #d9e2ec;border-radius:8px;padding:14px 16px}
+    table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #d9e2ec;border-radius:8px;overflow:hidden}
+    th,td{border-bottom:1px solid #e6edf3;padding:10px 12px;text-align:left;vertical-align:top}
+    th{background:#edf2f7;color:#243b53}
+    tr:last-child td{border-bottom:0}
+    .ok{color:#2b8a3e;font-weight:700}.warn{color:#b7791f;font-weight:700}
+  </style>
+</head>
+<body>
+<main>
+  <h1>ADS8688 鉴相直流量 PI 环路滤波修改报告</h1>
+  <div class="summary">
+    本次修改把主循环中基于 <code>D_Vot</code> 的简单趋势反馈，替换为每 200ms 执行一次的“ADS8688 电压换算 → 数字低通 → 锁定点误差 → 死区 → PI 环路滤波 → DDS 频率字更新”。核心算法集中在 <code>User/Src/CALCULATE/pid_phase.c</code>，<code>Core/Src/main.c</code> 只负责初始化锁定点和按通道调用。
+  </div>
+
+  <h2>修改文件</h2>
+  <table>
+    <tr><th>文件</th><th>修改内容</th></tr>
+    <tr><td><code>User/Inc/CALCULATE/pid_phase.h</code></td><td>新增 <code>PLLPhase_Reset()</code> 和 <code>PLLPhase_Update()</code> 接口。</td></tr>
+    <tr><td><code>User/Src/CALCULATE/pid_phase.c</code></td><td>新增两路 PLL 环路状态、保守参数、低通滤波、死区、积分限幅和频率字修正逻辑。</td></tr>
+    <tr><td><code>Core/Src/main.c</code></td><td>删除运行路径中的旧 <code>D_Vot</code> 趋势反馈和边界计数调频逻辑，改为 200ms 到点且 ADS8688 数据就绪后调用 <code>PLLPhase_Update()</code>。</td></tr>
+  </table>
+
+  <h2>新环路流程</h2>
+  <div class="grid">
+    <div class="card"><b>1. 锁定点初始化</b><br>识别完成并生成初始 <code>real_freq_word[]</code> 后，等待 AD630 后级低通稳定。</div>
+    <div class="card"><b>2. 多次读取 Vlock</b><br>执行 <code>HAL_Delay(100)</code> 和 <code>get_phaseV(Vot_old, 2, 32)</code>，用 32 次均值作为锁定直流量。</div>
+    <div class="card"><b>3. 保存基准</b><br><code>PLLPhase_Reset()</code> 保存 <code>v_lock_mv[]</code>、滤波初值和初始 DDS 频率字。</div>
+    <div class="card"><b>4. 周期更新</b><br>每 200ms 数据就绪后，A/B 两路分别调用 <code>PLLPhase_Update()</code>。</div>
+  </div>
+
+  <h2>核心代码路径</h2>
+  <h3>初始化锁定点</h3>
+  <pre><code>HAL_Delay(100);
+if (get_phaseV(Vot_old, 2, 32) == 0U)
+{
+    flag_no_adjust = 1;
+    printf("ADS8688 sample unavailable\r\n");
+}
+else
+{
+    PLLPhase_Reset(Vot_old, real_freq_word);
+}</code></pre>
+
+  <h3>200ms 反馈调用</h3>
+  <pre><code>if(wave_A_exist==1)
+{
+    PLLPhase_Update(0U, ads_sample[0], real_freq_word);
+}
+if(wave_B_exist==1)
+{
+    PLLPhase_Update(1U, ads_sample[1], real_freq_word);
+}</code></pre>
+
+  <h3>PI 环路滤波</h3>
+  <pre><code>v_now_mv = ADS8688_CodeToMilliVolt(ads_code);
+v_filt_mv[ch] += pll_alpha * (v_now_mv - v_filt_mv[ch]);
+
+err_mv = (v_filt_mv[ch] - v_lock_mv[ch]) * pll_sign[ch];
+if (fabsf(err_mv) &lt; pll_err_dead_mv[ch]) {
+    err_mv = 0.0f;
+}
+
+i_term_word[ch] += pll_ki * err_mv;
+freq_corr_word = (int32_t)i_term_word[ch] + (int32_t)(pll_kp * err_mv);</code></pre>
+
+  <h2>参数说明</h2>
+  <table>
+    <tr><th>参数</th><th>当前值</th><th>作用</th></tr>
+    <tr><td><code>pll_kp</code></td><td><code>0.0f</code></td><td>比例项关闭，避免初次上电时频率字跟随 ADC 噪声快速跳动。</td></tr>
+    <tr><td><code>pll_ki</code></td><td><code>0.01f</code></td><td>很小的积分增益，每 200ms 慢慢累积频率字修正。</td></tr>
+    <tr><td><code>pll_alpha</code></td><td><code>0.15f</code></td><td>一阶数字低通系数，抑制 AD630 直流量纹波和偶发采样跳变。</td></tr>
+    <tr><td><code>pll_max_corr_word</code></td><td><code>300.0f</code></td><td>积分项限幅，限制 DDS 频率字最大修正范围。</td></tr>
+    <tr><td><code>pll_err_dead_mv[]</code></td><td><code>{5.0f, 5.0f}</code></td><td>误差小于 5mV 时视为 0，减少频率字来回抖动。</td></tr>
+    <tr><td><code>pll_sign[]</code></td><td><code>{1.0f, 1.0f}</code></td><td>反馈方向。若实测越调越偏，把对应通道改为 <code>-1.0f</code>。</td></tr>
+  </table>
+
+  <h2>验证结果</h2>
+  <ul>
+    <li><span class="ok">已完成静态检查：</span><code>D_Vot</code>、<code>final_v</code>、旧边界计数变量在 <code>main.c</code> 运行代码中已无残留引用。</li>
+    <li><span class="ok">已确认调用时序：</span><code>HAL_Delay(100)</code>、<code>get_phaseV(Vot_old, 2, 32)</code>、<code>PLLPhase_Reset()</code> 位于初始频率字生成之后。</li>
+    <li><span class="ok">已确认运行条件：</span><code>PLLPhase_Update()</code> 只在 <code>flag_200ms</code>、<code>ads8688_data_ready</code> 和 ADS8688 正常时执行。</li>
+    <li><span class="warn">本机编译说明：</span>若当前 PATH 没有 <code>cmake</code> 或 ARM GCC，需要在装好工具链后再跑完整固件构建。</li>
+  </ul>
+</main>
+</body>
+</html>

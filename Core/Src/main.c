@@ -101,10 +101,8 @@ extern uint8_t force;
 //force=1 写频率字
 
 #define step_beishu 4
-uint8_t flag_90[2]={0};//初始相位扫描是否完成
-uint8_t flag_200ms=0;//每200ms一次调整 由TIM7置1
-extern	volatile uint16_t v_suoxiang[2];//锁相检测模块采到的两个通道电压值
-float final_v[2]={0};//上一次锁相检测电压，用于计算变化量
+volatile uint8_t flag_90[2]={0};//初始相位扫描是否完成
+volatile uint8_t flag_200ms=0;//每200ms一次调整 由TIM7置1
 
 /* ---- 串口屏接收（USART1）---- */
 /* 逐字节接收，以 0xFF 0xFF 0xFF 为帧尾
@@ -176,24 +174,13 @@ int main(void)
     uint8_t flag_no_adjust=0;//是否禁止自动调整（避免普通锁相调整干扰指定相位差控制）
     
     
-    float Vot_new[2]={0};//当前测得的锁相输出电压
     float Vot_old[2]={0};//上一次测得的锁相输出电压
-    float D_Vot[2]={0};//两次电压差
-
-	float now_pha_B=0;//当前 B′ 设置相位
-    float now_pha_A=0;//当前 A′ 设置相位
-    float temp1=0;//临时电压变量
 
 	//校正 DDS 频率字和延时计数
-    uint8_t flag_90_0[2]={0};
-    uint16_t A_reach_16 = 0;
-    uint16_t B_reach_16 = 0;
-    uint16_t A_reach_0 = 0;
-    uint16_t B_reach_0 = 0;
-    
     double freq_word=0;//计算出的理想DDS频率字
     uint8_t flag_A_toggle=0;//是否到了切换频率字的时刻
     uint8_t flag_B_toggle=0;
+    ADS8688_Status_t ads_status = ADS8688_ERR_INIT;
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -224,10 +211,21 @@ int main(void)
 	setvbuf(stdout, NULL, _IONBF, 0);//让printf()尽量立刻进入_write()发送。
 	setvbuf(stderr, NULL, _IONBF, 0);
   
-  ads8688_set();
+  ads_status = ads8688_set();
   AD9833_Init();
   HAL_TIM_Base_Start(&htim3);
-  HAL_TIM_Base_Start_IT(&htim7);
+  if (ads_status == ADS8688_OK)
+  {
+    HAL_TIM_Base_Start_IT(&htim7);
+  }
+  else
+  {
+    flag_no_adjust = 1;
+    printf("ADS8688 init failed: %d\r\n", (int)ads_status);
+    ua = 1;
+    printf("message.txt=\"ADS8688 init failed:%d\"\xff\xff\xff", (int)ads_status);
+    ua = 2;
+  }
 
   HAL_GPIO_WritePin(LED0_GPIO_Port,LED0_Pin, GPIO_PIN_SET);
   HAL_GPIO_WritePin(LED1_GPIO_Port,LED1_Pin, GPIO_PIN_SET);
@@ -240,6 +238,8 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+    ADS8688_Service();
+
     /* ---- 串口屏命令解析 ---- */
     if (USART1_RX_STA & 0x8000)
     {
@@ -261,7 +261,7 @@ int main(void)
         }
     }
 
-    if(  (flag3==1) && (key==0) && (flag_no_adjust==0) )//完成一次波形解析，系统开始持续调整 A′、B′
+    if(  (flag3==1) && (key==0) && (flag_no_adjust==0) && (ads8688_fault == ADS8688_OK) )//完成一次波形解析，系统开始持续调整 A′、B′
 	{
 		HAL_GPIO_WritePin(LED0_GPIO_Port,LED0_Pin, GPIO_PIN_RESET);
 		{
@@ -301,115 +301,26 @@ int main(void)
 			/*··············采样与反馈···············*/			
 			if(flag_all_times==4*step_beishu)//每 16 个调整周期做一次完整检测
 			{
-				ADC_DMA_Trig( ADC1_DMA_Size); 		
-				HAL_Delay(5);				
 				/*·······每 200ms 做锁相反馈······*/	
-				if(flag_200ms==1 )//
+				if((flag_200ms==1) && (ads8688_data_ready == 1U) && (ads8688_fault == ADS8688_OK))//
 				{
+                    uint16_t ads_sample[2];
+
+                    __disable_irq();
+                    ads_sample[0] = v_suoxiang[0];
+                    ads_sample[1] = v_suoxiang[1];
 					flag_200ms=0;
-					
-					/*···········A'·············*/	
+                    ads8688_data_ready = 0U;
+                    __enable_irq();
+
 					if(wave_A_exist==1)
 					{
-						temp1=((float)v_suoxiang[0]-32767.0f)/32768.0f*5120.0f;//把锁相 ADC 值转换成电压、
-						printf("%.3f\r\n",temp1);
-						D_Vot[0]=temp1-final_v[0];//计算差值
-						final_v[0]=temp1;
-						
-						if(D_Vot[0]>8.0f)//锁相输出电压在上升
-						{
-							delay_flag[0]--;
-							if(delay_flag[0]<0)//如果一直减到 0 以下，就说明需要调整频率字
-							{
-								delay_flag[0]=0;
-								A_reach_0 ++;
-								if(A_reach_0 >= 5)
-								{
-									real_freq_word[0]++;
-									real_freq_word[2]++;
-									A_reach_0 = 0;
-									delay_flag[0] = 16;
-								}
-							}	
-						}
-						else //if(D_Vot[0]<8.0f)
-						{
-							A_reach_0 = 0;
-						}		
-						
-						if(D_Vot[0]<-8.0f)//锁相输出电压在下降
-						{
-							delay_flag[0]++;
-							if(delay_flag[0]>16)//如果一直加到 16 以上，就说明另一个方向偏了
-							{
-								delay_flag[0]=16;
-								A_reach_16 ++;
-								if(A_reach_16 >= 5)
-								{
-									real_freq_word[0]--;
-									real_freq_word[2]--;
-									A_reach_16 = 0;
-									delay_flag[0] = 0;
-								}
-							}
-						}
-						else
-						{
-							A_reach_16 = 0;
-						}
+						ua=1;
+						PLLPhase_Update(0U, ads_sample[0], real_freq_word);
 					}
-				
-					/*···········B'·············*/
 					if(wave_B_exist==1)
 					{
-						temp1=((float)v_suoxiang[1]-32767.0f)/32768.0f*5120.0f;
-						D_Vot[1]=temp1-final_v[1];
-						final_v[1]=temp1;
-						
-						if(D_Vot[1]>8.0f)//线向上
-						{
-							delay_flag[1]--;
-							if(delay_flag[1]<0)
-							{
-								delay_flag[1]=0;
-								B_reach_0 ++;
-								if(B_reach_0 >= 5)
-								{
-									real_freq_word[1]++;
-									real_freq_word[3]++;
-									B_reach_0 = 0;
-									delay_flag[1] = 16;
-								}
-							}
-						}
-						else
-						{
-							B_reach_0 = 0;
-						}		
-							
-						
-						if(D_Vot[1]<-8.0f)
-						{
-							delay_flag[1]++;
-							if(delay_flag[1]>16)
-							{
-								delay_flag[1]=16;
-								B_reach_16 ++;
-								if(B_reach_16 >= 5)
-								{
-									real_freq_word[1]--;
-									real_freq_word[3]--;
-									B_reach_16 = 0;
-									delay_flag[1] = 0;
-								}
-							}
-						}
-						else
-						{
-							B_reach_16 = 0;
-						}								
-								
-								
+						PLLPhase_Update(1U, ads_sample[1], real_freq_word);
 					}
 				}
 
@@ -421,71 +332,6 @@ int main(void)
 					flag_B_toggle=0;
 					flag_all_times=0;
 					//每一轮完整调整结束后，重新开始计数
-				}
-				
-        		/*········锁相初始相位扫描·······*/
-				{
-				// 	//ua=1;	
-				// 	if(flag_90[0]==0 || flag_90[1]==0)
-				// 	{		
-				// 		get_phaseV(Vot_new, 2, 3);//读取锁相检测电压
-						
-				// 		/*··············A'···············*/
-				// 		if(flag_90_0[0]==1)
-				// 		{
-				// 			D_Vot[0]=Vot_new[0]-Vot_old[0];
-				// 			if((D_Vot[0]<0) && (Vot_new[0]<1300.0f)	&& (Vot_new[0]>-1300.0f)	)
-				// 			{
-				// 				final_v[0]=Vot_new[0];
-				// 				flag_90[0]=1;// A′相位初调完成
-				// 				flag_90_0[0]=0;
-				// 			}																
-				// 		}
-				// 		else if(Vot_new[0]>0)
-				// 		{
-				// 			flag_90_0[0]=1;
-				// 		}
-						
-				// 		if(flag_90[0]==0)//还没找到
-				// 		{
-				// 			now_pha_A+=50; //每次给 A′ 相位加 50°，继续扫描
-				// 			if(now_pha_A > 360)
-				// 			{
-				// 				now_pha_A-=360;
-				// 			}
-				// 			adjust_channel_phase(0,now_pha_A,Wave_Type[0]);
-				// 		}
-					
-				// 		Vot_old[0]=Vot_new[0];									
-					
-				// 		/*··············B'···············*/
-				// 		if(flag_90_0[1]==1)
-				// 		{
-				// 			D_Vot[1]=Vot_new[1]-Vot_old[1];
-				// 			if((D_Vot[1]<0) && (Vot_new[1]<1300.0f)	&& (Vot_new[1]>-1300.0f)	)
-				// 			{
-				// 				final_v[1]=Vot_new[1];
-				// 				flag_90[1]=1;
-				// 				flag_90_0[1]=0;
-				// 			}																
-				// 		}
-				// 		else if(Vot_new[1]>0)
-				// 		{
-				// 			flag_90_0[1]=1;
-				// 		}
-						
-				// 		if(flag_90[1]==0)//还没找到
-				// 		{
-				// 			now_pha_B+=50;
-				// 			if(now_pha_B > 360)
-				// 			{
-				// 				now_pha_B-=360;
-				// 			}
-				// 			adjust_channel_phase(1,now_pha_B,Wave_Type[1]);
-				// 		}
-						
-				// 			Vot_old[1]=Vot_new[1];		
-				// 	}
 				}
       		}
 			else
@@ -500,8 +346,10 @@ int main(void)
 		//测试功能：让第1路(B') DDS 输出 100 kHz 正弦波
 //		ua=1;
 //		printf("key_0 pressed!\r\n");
-		force=1;
-		adjust_channel_freq(1,2684355,0);
+		// force=1;
+		// adjust_channel_freq(1,2684355,0);
+		force = 1;
+		adjust_channel_freq(0,1342178,0);
 		key=0;
 	}
 
@@ -520,19 +368,9 @@ int main(void)
 		//重新开始识别和锁相
 		flag_90[0]=1;
 		flag_90[1]=1;
-		flag_90_0[0]=0;
-		flag_90_0[1]=0;
 		flag_no_adjust=0;
-		now_pha_A = 0;
-		now_pha_B = 0;
 		Vot_old[0] = 0;
 		Vot_old[1] = 0;
-		
-		//清除频率校正边界计数
-		A_reach_16 = 0;
-		B_reach_16 = 0;
-		A_reach_0 = 0;
-		B_reach_0 = 0;
 		
 		key=0;
 
@@ -567,9 +405,6 @@ int main(void)
 		adjust_channel_freq(1,(double)Basic_Freq[1],Wave_Type[1]);
 		adjust_channel_phase(0,0,Wave_Type[0]);//两路相位都设成 0
 		adjust_channel_phase(1,0,Wave_Type[1]);
-		now_pha_A=0;//软件记录相位和输出相位一致（零）
-		now_pha_B=0;
-		get_phaseV(Vot_old, 2, 3);//读取2个自动扫描通道，连续读3次，最后取平均。
 		
 		/*···········波形调整·············*/
 		//A
@@ -586,6 +421,17 @@ int main(void)
 		
 		delay_flag[1]=4-(int)(	(freq_word-real_freq_word[1])/0.25f+0.5f	)	;		
 		delay_flag[1]*=step_beishu;
+
+		HAL_Delay(100);
+		if (get_phaseV(Vot_old, 2, 32) == 0U)
+		{
+			flag_no_adjust = 1;
+			printf("ADS8688 sample unavailable\r\n");
+		}
+		else
+		{
+			PLLPhase_Reset(Vot_old, real_freq_word);
+		}
 
 		/*············复位·············*/
 		flag_A_now_times=delay_flag[0];

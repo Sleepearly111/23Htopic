@@ -67,7 +67,7 @@ ADS8688_Status_t ads8688_set(void)
     }
 
     ADS8688A_Write_Program_Register(ADS8688_AUTO_SEQ_REG, ADS8688_AUTO_SEQ_CH0_CH1);
-    Delay(0x100U);
+    Delay(0x000U);
     status = ADS8688_CheckRegister(ADS8688_AUTO_SEQ_REG,
                                    ADS8688_AUTO_SEQ_CH0_CH1,
                                    ADS8688_ERR_AUTO_SEQ);
@@ -76,7 +76,7 @@ ADS8688_Status_t ads8688_set(void)
     }
 
     Set_CH_Range_Select(ADS8688_RANGE_CH0_REG, ADS8688_RANGE_PM_5V12);
-    Delay(0x100U);
+    Delay(0x000U);
     status = ADS8688_CheckRegister(ADS8688_RANGE_CH0_REG,
                                    ADS8688_RANGE_PM_5V12,
                                    ADS8688_ERR_RANGE_CH0);
@@ -85,7 +85,7 @@ ADS8688_Status_t ads8688_set(void)
     }
 
     Set_CH_Range_Select(ADS8688_RANGE_CH1_REG, ADS8688_RANGE_PM_5V12);
-    Delay(0x100U);
+    Delay(0x000U);
     status = ADS8688_CheckRegister(ADS8688_RANGE_CH1_REG,
                                    ADS8688_RANGE_PM_5V12,
                                    ADS8688_ERR_RANGE_CH1);
@@ -122,7 +122,7 @@ void ADS8688_EndAccess(void)
 
 float ADS8688_CodeToMilliVolt(uint16_t code)
 {
-    return ((float)code - 32768.0f) / 32768.0f * 5120.0f;
+    return ((float)code - 32768.0f) / 32768.0f * 10240.0f;
 }
 
 void ADS8688_Service(void)
