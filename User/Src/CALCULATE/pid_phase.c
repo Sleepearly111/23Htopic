@@ -20,9 +20,9 @@ double judge2 = 0;
 extern uint32_t Basic_Freq[2];
 extern uint16_t Wave_Type[2];
 
-static const float pll_kp = -0.1f;
+static const float pll_kp = -0.15f;
 static const float pll_ki = 0.05f;
-static const float pll_kd = 0.0f;
+static const float pll_kd = 0.05f;
 static const float pll_max_corr_delay = 16.0f;
 static const float pll_err_dead_mv[PLL_PHASE_CH_NUM] = {5.0f, 5.0f};
 static const float pll_sign[PLL_PHASE_CH_NUM] = {1.0f, 1.0f};
