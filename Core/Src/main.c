@@ -47,6 +47,8 @@
 /* USER CODE BEGIN PD */
 #define TIM3_ADC_TRGO_PSC 0U
 #define TIM3_ADC_TRGO_ARR 839U
+#define AD630_WINDOW_SAMPLE_COUNT 8U
+#define AD630_WINDOW_INTERVAL_MS 10U
 
 /* USER CODE END PD */
 
@@ -85,7 +87,7 @@ uint16_t Wave_Type[2];//0:正弦 1：三角
 uint32_t Basic_Freq[2];//识别出的真正频率
 //double real_freq[2];//真正频率
 uint32_t  real_freq_word[4];//真正频率控制字 用于设置AD9833 0为A低 2为A高 1为B低 3为B高
-int delay_flag[2];//范围0~16，0为立即切高频率字，16为整轮保持低频率字
+uint16_t delay_flag[2];//范围0~16，0为立即切高频率字，16为整轮保持低频率字
 
 /*······相位········*/
 //screen_fi 为0-72的数，对应0-360的1/5
@@ -173,9 +175,6 @@ int main(void)
 
     uint8_t flag_no_adjust=0;//是否禁止自动调整（避免普通锁相调整干扰指定相位差控制）
     
-    
-    float Vot_old[2]={0};//上一次测得的锁相输出电压
-
 	//校正 DDS 频率字和延时计数
     double freq_word=0;//计算出的理想DDS频率字
     uint8_t flag_A_toggle=0;//是否到了切换频率字的时刻
@@ -308,26 +307,31 @@ int main(void)
 			if(flag_all_times==4*step_beishu)//每 16 个调整周期做一次完整检测
 			{
 				/*·······每 200ms 做锁相反馈······*/	
-				if((flag_200ms==1) && (ads8688_data_ready == 1U) && (ads8688_fault == ADS8688_OK))//
+				if((flag_200ms==1) && (ads8688_fault == ADS8688_OK))//
 				{
-                    uint16_t ads_sample[2];
+                    AD630LockMetric metric[2];
 
                     __disable_irq();
-                    ads_sample[0] = v_suoxiang[0];
-                    ads_sample[1] = v_suoxiang[1];
 					flag_200ms=0;
                     ads8688_data_ready = 0U;
                     __enable_irq();
 
-					if(wave_A_exist==1)
-					{
-						ua=1;
-						PLLPhase_Update(0U, ads_sample[0], delay_flag, real_freq_word);
-					}
-					if(wave_B_exist==1)
-					{
-						PLLPhase_Update(1U, ads_sample[1], delay_flag, real_freq_word);
-					}
+                    if (AD630_MeasureWindow(metric, AD630_WINDOW_SAMPLE_COUNT, AD630_WINDOW_INTERVAL_MS) != 0U)
+                    {
+                        ua = 2;
+                        if(wave_A_exist==1)
+                        {
+                            (void)PLLPhase_UpdateWindow(0U, &metric[0], delay_flag, real_freq_word);
+                        }
+                        if(wave_B_exist==1)
+                        {
+                            (void)PLLPhase_UpdateWindow(1U, &metric[1], delay_flag, real_freq_word);
+                        }
+                    }
+                    else
+                    {
+                        printf("AD630 window sample unavailable\r\n");
+                    }
 				}
 
         		/*·········清零轮次计数·········*/	
@@ -375,8 +379,6 @@ int main(void)
 		flag_90[0]=1;
 		flag_90[1]=1;
 		flag_no_adjust=0;
-		Vot_old[0] = 0;
-		Vot_old[1] = 0;
 		
 		key=0;
 
@@ -429,15 +431,7 @@ int main(void)
 		delay_flag[1]*=step_beishu;
 
 		HAL_Delay(100);
-		if (get_phaseV(Vot_old, 2, 32) == 0U)
-		{
-			flag_no_adjust = 1;
-			printf("ADS8688 sample unavailable\r\n");
-		}
-		else
-		{
-			PLLPhase_Reset(Vot_old, delay_flag, real_freq_word);
-		}
+		PLLPhase_ResetRuntime(delay_flag, real_freq_word);
 
 		/*············复位·············*/
 		flag_A_now_times=delay_flag[0];
