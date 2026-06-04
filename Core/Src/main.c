@@ -322,11 +322,11 @@ int main(void)
 					if(wave_A_exist==1)
 					{
 						ua=1;
-						PLLPhase_Update(0U, ads_sample[0], delay_flag);
+						PLLPhase_Update(0U, ads_sample[0], delay_flag, real_freq_word);
 					}
 					if(wave_B_exist==1)
 					{
-						PLLPhase_Update(1U, ads_sample[1], delay_flag);
+						PLLPhase_Update(1U, ads_sample[1], delay_flag, real_freq_word);
 					}
 				}
 
@@ -436,7 +436,7 @@ int main(void)
 		}
 		else
 		{
-			PLLPhase_Reset(Vot_old, delay_flag);
+			PLLPhase_Reset(Vot_old, delay_flag, real_freq_word);
 		}
 
 		/*············复位·············*/
