@@ -85,7 +85,7 @@ uint16_t Wave_Type[2];//0:正弦 1：三角
 uint32_t Basic_Freq[2];//识别出的真正频率
 //double real_freq[2];//真正频率
 uint32_t  real_freq_word[4];//真正频率控制字 用于设置AD9833 0为A低 2为A高 1为B低 3为B高
-int delay_flag[2];//范围0~16，0为频率字不变，16为频率字加减1
+int delay_flag[2];//范围0~16，0为立即切高频率字，16为整轮保持低频率字
 
 /*······相位········*/
 //screen_fi 为0-72的数，对应0-360的1/5
@@ -168,8 +168,8 @@ int main(void)
 
 	//平均频率微调（如果真实频率落在两个频率字之间）
     uint8_t flag_all_times=0;
-    uint8_t flag_A_now_times=0;
-    uint8_t flag_B_now_times=0;
+    int flag_A_now_times=0;
+    int flag_B_now_times=0;
 
     uint8_t flag_no_adjust=0;//是否禁止自动调整（避免普通锁相调整干扰指定相位差控制）
     
@@ -289,13 +289,19 @@ int main(void)
 					}					
 				}				
 				
-				flag_A_now_times--;
-				flag_B_now_times--;
+				if(flag_A_now_times>0)
+				{
+					flag_A_now_times--;
+					if(flag_A_now_times==0)
+						flag_A_toggle=1;
+				}
+				if(flag_B_now_times>0)
+				{
+					flag_B_now_times--;
+					if(flag_B_now_times==0)
+						flag_B_toggle=1;
+				}
 				flag_all_times++;
-				if(flag_A_now_times==0)
-					flag_A_toggle=1;
-				if(flag_B_now_times==0)
-					flag_B_toggle=1;
 			}
 			
 			/*··············采样与反馈···············*/			
@@ -316,11 +322,11 @@ int main(void)
 					if(wave_A_exist==1)
 					{
 						ua=1;
-						PLLPhase_Update(0U, ads_sample[0], real_freq_word);
+						PLLPhase_Update(0U, ads_sample[0], delay_flag);
 					}
 					if(wave_B_exist==1)
 					{
-						PLLPhase_Update(1U, ads_sample[1], real_freq_word);
+						PLLPhase_Update(1U, ads_sample[1], delay_flag);
 					}
 				}
 
@@ -328,8 +334,8 @@ int main(void)
 				{
 					flag_A_now_times=delay_flag[0];
 					flag_B_now_times=delay_flag[1];
-					flag_A_toggle=0;
-					flag_B_toggle=0;
+					flag_A_toggle=(delay_flag[0]<=0) ? 1U : 0U;
+					flag_B_toggle=(delay_flag[1]<=0) ? 1U : 0U;
 					flag_all_times=0;
 					//每一轮完整调整结束后，重新开始计数
 				}
@@ -430,12 +436,14 @@ int main(void)
 		}
 		else
 		{
-			PLLPhase_Reset(Vot_old, real_freq_word);
+			PLLPhase_Reset(Vot_old, delay_flag);
 		}
 
 		/*············复位·············*/
 		flag_A_now_times=delay_flag[0];
 		flag_B_now_times=delay_flag[1];
+		flag_A_toggle=(delay_flag[0]<=0) ? 1U : 0U;
+		flag_B_toggle=(delay_flag[1]<=0) ? 1U : 0U;
 		flag_all_times=0;
 
 		/*··········用户设置相位差控制···········*/	

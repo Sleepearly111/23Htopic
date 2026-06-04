@@ -16,7 +16,7 @@ static uint8_t ads8688_busy = 0U;
 #define ADS8688_AUTO_SEQ_CH0_CH1  0x03U
 #define ADS8688_POWER_DOWN_CH2_7  0xFCU
 #define ADS8688_RANGE_PM_5V12     0x01U
-#define ADS8688_RANGE_PM_10V24    0x02U
+#define ADS8688_RANGE_PM_10V24     0x00U
 
 static void Enter_RESET_MODE(void)
 {
@@ -123,7 +123,7 @@ void ADS8688_EndAccess(void)
 
 float ADS8688_CodeToMilliVolt(uint16_t code)
 {
-    return ((float)code - 32768.0f) / 32768.0f * 10240.0f;
+    return ((float)code - 32768.0f) / 32768.0f * 5120.0f;
 }
 
 void ADS8688_Service(void)

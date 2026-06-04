@@ -19,52 +19,58 @@ extern uint16_t Wave_Type[2];
 static const float pll_kp = 0.1f;
 static const float pll_ki = 0.0f;
 static const float pll_alpha = 0.5f;
-static const float pll_max_corr_word = 300.0f;
+static const float pll_max_corr_delay = 16.0f;
 static const float pll_err_dead_mv[PLL_PHASE_CH_NUM] = {5.0f, 5.0f};
 static const float pll_sign[PLL_PHASE_CH_NUM] = {1.0f, 1.0f};
 
 static float v_lock_mv[PLL_PHASE_CH_NUM] = {0.0f, 0.0f};
 static float v_filt_mv[PLL_PHASE_CH_NUM] = {0.0f, 0.0f};
-static float i_term_word[PLL_PHASE_CH_NUM] = {0.0f, 0.0f};
-static uint32_t base_freq_word[4] = {0U, 0U, 0U, 0U};
+static float i_term_delay[PLL_PHASE_CH_NUM] = {0.0f, 0.0f};
+static int base_delay_flag[PLL_PHASE_CH_NUM] = {0, 0};
 
-static uint32_t PLLPhase_AddCorrection(uint32_t base_word, int32_t corr_word)
+static int32_t PLLPhase_RoundToInt(float value)
 {
-    if ((corr_word < 0) && ((uint32_t)(-corr_word) > base_word)) {
-        return 0U;
+    if (value >= 0.0f) {
+        return (int32_t)(value + 0.5f);
     }
 
-    return (uint32_t)((int32_t)base_word + corr_word);
+    return (int32_t)(value - 0.5f);
 }
 
-void PLLPhase_Reset(const float lock_mv[2], const uint32_t initial_freq_word[4])
+static int PLLPhase_ClampDelay(int delay)
+{
+    if (delay < 0) {
+        return 0;
+    }
+    if (delay > 16) {
+        return 16;
+    }
+    return delay;
+}
+
+void PLLPhase_Reset(const float lock_mv[2], const int initial_delay_flag[2])
 {
     uint8_t ch;
 
-    if ((lock_mv == 0) || (initial_freq_word == 0)) {
+    if ((lock_mv == 0) || (initial_delay_flag == 0)) {
         return;
     }
 
     for (ch = 0U; ch < PLL_PHASE_CH_NUM; ch++) {
         v_lock_mv[ch] = lock_mv[ch];
         v_filt_mv[ch] = lock_mv[ch];
-        i_term_word[ch] = 0.0f;
+        i_term_delay[ch] = 0.0f;
+        base_delay_flag[ch] = PLLPhase_ClampDelay(initial_delay_flag[ch]);
     }
-
-    base_freq_word[0] = initial_freq_word[0];
-    base_freq_word[1] = initial_freq_word[1];
-    base_freq_word[2] = initial_freq_word[2];
-    base_freq_word[3] = initial_freq_word[3];
 }
 
-void PLLPhase_Update(uint8_t ch, uint16_t ads_code, uint32_t real_freq_word[4])
+void PLLPhase_Update(uint8_t ch, uint16_t ads_code, int delay_flag[2])
 {
     float v_now_mv;
     float err_mv;
-    int32_t freq_corr_word;
-    uint8_t high_idx;
+    int32_t delay_corr;
 
-    if ((ch >= PLL_PHASE_CH_NUM) || (real_freq_word == 0)) {
+    if ((ch >= PLL_PHASE_CH_NUM) || (delay_flag == 0)) {
         return;
     }
 
@@ -79,19 +85,16 @@ void PLLPhase_Update(uint8_t ch, uint16_t ads_code, uint32_t real_freq_word[4])
         err_mv = 0.0f;
     }
 
-    i_term_word[ch] += pll_ki * err_mv;
-    if (i_term_word[ch] > pll_max_corr_word) {
-        i_term_word[ch] = pll_max_corr_word;
+    i_term_delay[ch] += pll_ki * err_mv;
+    if (i_term_delay[ch] > pll_max_corr_delay) {
+        i_term_delay[ch] = pll_max_corr_delay;
     }
-    if (i_term_word[ch] < -pll_max_corr_word) {
-        i_term_word[ch] = -pll_max_corr_word;
+    if (i_term_delay[ch] < -pll_max_corr_delay) {
+        i_term_delay[ch] = -pll_max_corr_delay;
     }
 
-    freq_corr_word = (int32_t)i_term_word[ch] + (int32_t)(pll_kp * err_mv);
-    high_idx = ch + 2U;
-
-    real_freq_word[ch] = PLLPhase_AddCorrection(base_freq_word[ch], freq_corr_word);
-    real_freq_word[high_idx] = PLLPhase_AddCorrection(base_freq_word[high_idx], freq_corr_word);
+    delay_corr = PLLPhase_RoundToInt(i_term_delay[ch] + (pll_kp * err_mv));
+    delay_flag[ch] = PLLPhase_ClampDelay(base_delay_flag[ch] - delay_corr);
 }
 
 /*
