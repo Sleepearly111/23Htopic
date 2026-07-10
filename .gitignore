@@ -2,8 +2,6 @@ build
 mx.scratch
 !.settings
 
-/Drivers
 /.settings
 /.vscode
-/cmake
-/Middlewares
+.claude/

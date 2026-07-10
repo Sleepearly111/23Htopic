@@ -73,6 +73,9 @@ void together_freq(uint32_t freq_A, uint32_t freq_B);
 void together_phase(double phase_A, double phase_B);
 void together_SPI_Write(uint8_t* data_A, uint8_t* data_B, uint8_t bytesNumber);
 
+extern uint8_t force;     //0:写频率 1:写频率字
+extern uint8_t wave_flag;  //0:A路 1:B路
+
 void set_clock(void);//配置PC9(MCO2)并输出时钟
 
 #ifdef __cplusplus

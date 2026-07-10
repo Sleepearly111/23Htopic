@@ -23,6 +23,9 @@ uint8_t PLLPhase_IsLocked(uint8_t ch);
 void PLLPhase_Reset(const float lock_mv[2], const int initial_delay_flag[2], const uint32_t initial_freq_word[4]);
 void PLLPhase_Update(uint8_t ch, uint16_t ads_code, int delay_flag[2], uint32_t real_freq_word[4]);
 
+/* AD630 扫频测试：以 center_hz 为中心，±range_hz 范围，step_hz 步长，
+ * 逐点测量 AD630 直流电压并 printf 输出，用于计算 Kd */
+void ad630_sweep_measure(float center_hz, float range_hz, float step_hz);
 
 #endif
 

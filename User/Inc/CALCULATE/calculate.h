@@ -3,7 +3,7 @@
 #include "main.h"
 
 
-/*	Îó²îÏµÊý		*/
+/*	ï¿½ï¿½ï¿½Ïµï¿½ï¿½		*/
 
 #define k_Amp_1 2097152u  *  0.48f  /  3.3f  
 #define	k_Amp_2 2097152u  *  0.43f  /  3.3f  
@@ -12,30 +12,30 @@
 uint32_t test_f(void);
 void adjust_adc_sample_freq(uint32_t f);
 
-/* ÕÒ³ö×îÐ¡ÖµÎ»ÖÃ */
+/* ï¿½Ò³ï¿½ï¿½ï¿½Ð¡ÖµÎ»ï¿½ï¿½ */
 uint16_t Min_Float(float Mag[], uint16_t len);
 uint16_t Min_Unsigned(uint16_t Mag[], uint16_t len);
-/* ÕÒ³ö×î´óÖµÎ»ÖÃ */
+/* ï¿½Ò³ï¿½ï¿½ï¿½ï¿½ÖµÎ»ï¿½ï¿½ */
 uint16_t Max_Unsigned(uint16_t Mag[], uint16_t len);
 
-/* ÔÚÒ»¶¨·¶Î§ÄÚÕÒ³ö×î´óÖµÎ»ÖÃ */
+/* ï¿½ï¿½Ò»ï¿½ï¿½ï¿½ï¿½Î§ï¿½ï¿½ï¿½Ò³ï¿½ï¿½ï¿½ï¿½ÖµÎ»ï¿½ï¿½ */
 uint16_t Max_Float_WithinRange(float Data[], uint16_t Left, uint16_t Right);
 
-/* Í¨¹ýFFT ¼ÆËã¸÷¸öÆµÂÊ·ÖÁ¿·ùÖµ */
+/* Í¨ï¿½ï¿½FFT ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Æµï¿½Ê·ï¿½ï¿½ï¿½ï¿½ï¿½Öµ */
 void CalculateAmplitude_By_FFT(float *Am_Pointer, uint16_t *SampleData_Pointer);
 
-/*	ÕÒÖÚÊý		*/
+/*	ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½		*/
 uint16_t Most_Unsigned(uint16_t Mag[], uint16_t len);
 
-/*	ÕÒ×î´óÖµºÍµÚ¶þ´óÖµË÷Òý	*/
+/*	ï¿½ï¿½ï¿½ï¿½ï¿½Öµï¿½ÍµÚ¶ï¿½ï¿½ï¿½Öµï¿½ï¿½ï¿½ï¿½	*/
 void Max_SecondMax_Index(float *Mag, uint16_t index[], uint16_t ignore_DC, uint16_t len);
 
-/*	ÅÐ¶Ï²¨ÐÎ¼°»ùÆµ		*/
+/*	ï¿½Ð¶Ï²ï¿½ï¿½Î¼ï¿½ï¿½ï¿½Æµ		*/
 void Demultiplex(float Mag[], uint16_t Wave_Type[], uint32_t Basic_Freq[], uint16_t len, uint32_t disting_freq);
 
 
-/*  Ò»½×ÖÍºóÂË²¨*/
-//Ò»°ãÏÈ¾ùÖµ
+/*  Ò»ï¿½ï¿½ï¿½Íºï¿½ï¿½Ë²ï¿½*/
+//Ò»ï¿½ï¿½ï¿½È¾ï¿½Öµ
 #define LPF_coff 0.4
 #define LPxF_coff 0.6
 #define LPF(_n1_,_n2_) (_n1_*LPF_coff+_n2_*LPxF_coff)

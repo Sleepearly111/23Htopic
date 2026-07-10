@@ -12,8 +12,8 @@
 uint8_t dipin=0;
 uint8_t flag=0;
 
-extern uint8_t  TIM5CH2_CAPTURE_STA;		//ÊäÈë²¶»ñ×´Ì¬		    				
-extern uint32_t	TIM5CH2_CAPTURE_VAL;	//ÊäÈë²¶»ñÖµ  
+extern uint8_t  TIM5CH2_CAPTURE_STA;		//ï¿½ï¿½ï¿½ë²¶ï¿½ï¿½×´Ì¬		    				
+extern uint32_t	TIM5CH2_CAPTURE_VAL;	//ï¿½ï¿½ï¿½ë²¶ï¿½ï¿½Öµ  
 extern uint32_t TIM_ExtCntFreq;
 
 
@@ -52,18 +52,19 @@ static void TIM4_TestInit(uint32_t psc)
     htim4_test.Instance->EGR = TIM_EGR_UG;
 }
 
-//µ÷ÕûTIM3ÆµÂÊ£¬¼´ADC1µÄ²ÉÑùÆµÂÊ
-//f:ÐÅºÅÆµÂÊ
+//ï¿½ï¿½ï¿½ï¿½TIM3Æµï¿½Ê£ï¿½ï¿½ï¿½ADC1ï¿½Ä²ï¿½ï¿½ï¿½Æµï¿½ï¿½
+//f:ï¿½Åºï¿½Æµï¿½ï¿½
 void adjust_adc_sample_freq(uint32_t f)
 {
-	
-	uint32_t sample_f = f*64;// ADC²ÉÑùÆµÂÊ£»Ã¿¸öÐÅºÅÖÜÆÚ²É64µã£¬1024µãFFTÔ¼°üº¬16¸öÖÜÆÚ
+
+	uint32_t sample_f = f*64;// ADCé‡‡æ ·é¢‘çŽ‡ï¼Œæ¯ä¸ªä¿¡å·å‘¨æœŸé‡‡64ç‚¹ï¼Œ1024ç‚¹FFTçº¦è¦†ç›–16ä¸ªå‘¨æœŸ
 		if((f*64)>=640000)
 		{
 			sample_f=640000;
 		}
 		TIM3_Freq_Set(sample_f);
-		HAL_Delay(50);	
+
+		HAL_Delay(50);
 }
 
 
@@ -72,7 +73,7 @@ uint32_t test_f(void)
 	uint8_t i=0;
 	uint32_t temp_f=0;	
 			
-			TIM4_TestInit(10U - 1U);		//Ö»ÓÐ2 5ÄÜ×öÈýÊ®¶þÎ»
+			TIM4_TestInit(10U - 1U);		//Ö»ï¿½ï¿½2 5ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ê®ï¿½ï¿½Î»
 			HAL_TIM_Base_Start(&htim4_test);
 			HAL_Delay(500);
 			
@@ -84,8 +85,8 @@ uint32_t test_f(void)
 					flag=0;
 					if(__HAL_TIM_GET_FLAG(&htim4_test, TIM_FLAG_UPDATE) != RESET)
 					{
-							printf("Òç³öÁË\r\n");
-							printf("´óÓÚ6M\r\n");
+							printf("ï¿½ï¿½ï¿½ï¿½ï¿½\r\n");
+							printf("ï¿½ï¿½ï¿½ï¿½6M\r\n");
 							__HAL_TIM_CLEAR_FLAG(&htim4_test, TIM_FLAG_UPDATE);
 							TIM4_TestInit(100U - 1U);
 							HAL_TIM_Base_Start(&htim4_test);
@@ -97,7 +98,7 @@ uint32_t test_f(void)
 				if(i==9)
 				{
 						if(TIM_ExtCntFreq<10)
-						{printf("Ð¡ÓÚ1k\r\n");
+						{printf("Ð¡ï¿½ï¿½1k\r\n");
 							dipin=1;
 						}
 						
@@ -108,7 +109,7 @@ uint32_t test_f(void)
 			}
 					temp_f*=12.5;
 			
-			if(dipin==2)//¹ý¸ß£¬¸Ãpre
+			if(dipin==2)//ï¿½ï¿½ï¿½ß£ï¿½ï¿½ï¿½pre
 			{
 				temp_f=0;
 					for(i=0;i<10;i++)
@@ -121,7 +122,7 @@ uint32_t test_f(void)
 					temp_f+=TIM_ExtCntFreq;
 					
 				}
-					TIM4_TestInit(10U - 1U);//¸Ä»ØÈ¥
+					TIM4_TestInit(10U - 1U);//ï¿½Ä»ï¿½È¥
 				dipin=0;
 				temp_f*=125;
 			}
@@ -135,11 +136,11 @@ return temp_f;
 }
 
 /*
- * ÌáÊ¾£ºÍ¬Ê±ÕÒ³ö×î´óÖµºÍ×îÐ¡Öµ
- * ×îÓÅËã·¨Ó¦Îª·ÖÖÎ·¨ Ê±¼ä¸´ÔÓ¶È O(3/2n)
+ * ï¿½ï¿½Ê¾ï¿½ï¿½Í¬Ê±ï¿½Ò³ï¿½ï¿½ï¿½ï¿½Öµï¿½ï¿½ï¿½ï¿½Ð¡Öµ
+ * ï¿½ï¿½ï¿½ï¿½ï¿½ã·¨Ó¦Îªï¿½ï¿½ï¿½Î·ï¿½ Ê±ï¿½ä¸´ï¿½Ó¶ï¿½ O(3/2n)
  */
 
-/* ÕÒ³ö×îÐ¡ÖµÎ»ÖÃ */
+/* ï¿½Ò³ï¿½ï¿½ï¿½Ð¡ÖµÎ»ï¿½ï¿½ */
 uint16_t Min_Float(float Mag[], uint16_t len)
 {
     uint16_t i, Fn_Num;
@@ -155,7 +156,7 @@ uint16_t Min_Float(float Mag[], uint16_t len)
     return Fn_Num;
 }
 
-/* ÕÒ³öµ¹ÊýµÚ¶þÐ¡ÖµÎ»ÖÃ */
+/* ï¿½Ò³ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ú¶ï¿½Ð¡ÖµÎ»ï¿½ï¿½ */
 uint16_t Min_Unsigned(uint16_t Mag[], uint16_t len)
 {
     uint16_t i, Fn_Num;
@@ -171,7 +172,7 @@ uint16_t Min_Unsigned(uint16_t Mag[], uint16_t len)
     return Fn_Num;
 }
 
-/* ÕÒ³ö×î´óÖµÎ»ÖÃ */
+/* ï¿½Ò³ï¿½ï¿½ï¿½ï¿½ÖµÎ»ï¿½ï¿½ */
 uint16_t Max_Unsigned(uint16_t Mag[], uint16_t len)
 {
     uint16_t i, Fn_Num;
@@ -187,7 +188,7 @@ uint16_t Max_Unsigned(uint16_t Mag[], uint16_t len)
     return Fn_Num;
 }
 
-/* ÔÚÒ»¶¨·¶Î§ÄÚÕÒ³ö×î´óÖµÎ»ÖÃ */
+/* ï¿½ï¿½Ò»ï¿½ï¿½ï¿½ï¿½Î§ï¿½ï¿½ï¿½Ò³ï¿½ï¿½ï¿½ï¿½ÖµÎ»ï¿½ï¿½ */
 uint16_t Max_Float_WithinRange(float Data[], uint16_t Left, uint16_t Right)
 {
     uint16_t i, MaxIndex;
@@ -202,7 +203,7 @@ uint16_t Max_Float_WithinRange(float Data[], uint16_t Left, uint16_t Right)
     return MaxIndex;
 }
 
-/*	ÕÒÖÚÊý		*/
+/*	ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½		*/
 uint16_t Most_Unsigned(uint16_t Mag[], uint16_t len)
 {
 		uint16_t i,j,x,m;
@@ -233,8 +234,8 @@ uint16_t Most_Unsigned(uint16_t Mag[], uint16_t len)
     return m;
 }
 
-/*	ÅÐ¶Ï²¨ÐÎ¼°»ùÆµ		*/
-// waveÕýÏÒ0	Èý½Ç1
+/*	ï¿½Ð¶Ï²ï¿½ï¿½Î¼ï¿½ï¿½ï¿½Æµ		*/
+// waveï¿½ï¿½ï¿½ï¿½0	ï¿½ï¿½ï¿½ï¿½1
 void Demultiplex(float Mag[], uint16_t Wave_Type[], uint32_t Basic_Freq[], uint16_t len, uint32_t disting_freq)
 {
 	uint16_t Index[2] = {0, 0};
@@ -271,7 +272,7 @@ void Demultiplex(float Mag[], uint16_t Wave_Type[], uint32_t Basic_Freq[], uint1
 				//printf("second:%f\r\n",Second_d);
 			if(Second_d < 17.0f) //have tri
 			{
-				//printf("½øÀ´");
+				//printf("ï¿½ï¿½ï¿½ï¿½");
 				Wave_Type[0] = 1;
 				Wave_Type[1] = 0;
 				Basic_Freq[0] = disting_freq * Index[1] / 1024;

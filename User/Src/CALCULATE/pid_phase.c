@@ -472,3 +472,63 @@ uint32_t get_deltV(uint8_t times, uint8_t sample_num, uint8_t delay_time)
     ADS8688_EndAccess();
     return error / times;
 }
+
+/*
+ * AD630 扫频测量
+ * 以 center_hz 为中心频率，±range_hz 范围内以 step_hz 为步长，
+ * 逐点设置 DDS 输出并读取 AD630 直流电压。
+ * 结果通过 printf 输出为 CSV 格式，可直接复制分析。
+ *
+ * 用法：先按 key=2 做分离得到基础频率，再按 key=3 自动扫频。
+ */
+void ad630_sweep_measure(float center_hz, float range_hz, float step_hz)
+{
+    float freq;
+    float vot[2];
+    int i, steps;
+    uint8_t save_force;
+
+    if ((center_hz < 1000.0f) || (step_hz <= 0.0f) || (range_hz <= 0.0f)) {
+        return;
+    }
+
+    save_force = force;
+
+    steps = (int)(2.0f * range_hz / step_hz) + 1;
+
+    printf("\r\n=== AD630 Sweep Start ===\r\n");
+    printf("# center=%.1f Hz, range=+-%.1f Hz, step=%.2f Hz\r\n",
+           (double)center_hz, (double)range_hz, (double)step_hz);
+    printf("# freq_hz, dc_mv\r\n");
+
+    for (i = 0; i < steps; i++) {
+        freq = center_hz - range_hz + (float)i * step_hz;
+        if (freq < 100.0f) {
+            freq = 100.0f;
+        }
+
+        /* 设置 DDS 通道 0 为指定频率的正弦波 */
+        force = 0;
+        wave_flag = 0;
+        adjust_channel_freq(0, (double)freq, 0);
+
+        /* 等待 AD630 低通滤波器稳定（3Hz LPF, 5τ ≈ 265ms, 取 400ms 余量）*/
+        HAL_Delay(400);
+
+        /* 读取 AD630 电压，32 次平均 */
+        if (get_phaseV(vot, 1, 32) != 0U) {
+            printf("%.2f, %.2f\r\n", (double)freq, (double)vot[0]);
+        } else {
+            printf("%.2f, ERR\r\n", (double)freq);
+        }
+
+        /* 喂看门狗 / 让系统喘口气 */
+        ADS8688_Service();
+    }
+
+    printf("=== AD630 Sweep End ===\r\n\r\n");
+
+    /* 恢复现场 */
+    force = save_force;
+    wave_flag = 0;
+}

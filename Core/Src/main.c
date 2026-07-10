@@ -351,15 +351,12 @@ int main(void)
 		}
 	}
 
-	if(key==3)//WKUP按键 输出测试
+	if(key==3)//WKUP按键 AD630扫频测试
 	{
-		//测试功能：让第1路(B') DDS 输出 100 kHz 正弦波
-//		ua=1;
-//		printf("key_0 pressed!\r\n");
-		// force=1;
-		// adjust_channel_freq(1,2684355,0);
-		force = 1;
-		adjust_channel_freq(0,1342178,0);
+		float center = (float)Basic_Freq[0];
+		if (center < 1000.0f) center = 50000.0f;
+		ad630_sweep_measure(center, 20.0f, 1.0f);   //粗扫±20Hz,1Hz步长
+		ad630_sweep_measure(center, 3.0f, 0.2f);    //精扫±3Hz,0.2Hz步长
 		key=0;
 	}
 
@@ -403,7 +400,7 @@ int main(void)
 		arm_cfft_f32(&arm_cfft_sR_f32_len1024 , fft_inputbuf1 , 0 , 1);//1024点FFT
 		arm_cmplx_mag_f32(fft_inputbuf1,Amplitude_Data1,FFT_LENGTH/2);	//把运算结果求得幅值 
 		
-		Demultiplex(Amplitude_Data1, Wave_Type, Basic_Freq, FFT_LENGTH/2, 640000);//freq*64 //分离出两路信号信息
+		Demultiplex(Amplitude_Data1, Wave_Type, Basic_Freq, FFT_LENGTH/2, 640000);
 		// ua=2;
 		lcd_adjust();
 
