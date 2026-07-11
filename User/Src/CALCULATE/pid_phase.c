@@ -9,8 +9,9 @@
 #define find_range 9
 #define find_times 3
 #define PLL_PHASE_CH_NUM 2U
-#define PLL_PHASE_FREQ_WORD_LIMIT 16
+#define PLL_PHASE_FREQ_WORD_LIMIT 128
 #define PLL_PHASE_DITHER_DEN       16
+#define PLL_PHASE_CORRECTION_UNIT_STEP 4
 #define AD630_LOCK_RMS_TH_MV      10.0f
 #define AD630_LOCK_SLOPE_TH_MV_S  100.0f
 #define AD630_LOCK_STABLE_NEED    3U
@@ -125,7 +126,7 @@ static uint8_t PLLPhase_ApplyDelayStep(uint8_t ch,
     }
 
     units = PLLPhase_GetAverageUnits(ch, delay_flag);
-    next_units = units + ((step > 0) ? -1 : 1);
+    next_units = units + ((step > 0) ? -PLL_PHASE_CORRECTION_UNIT_STEP : PLL_PHASE_CORRECTION_UNIT_STEP);
     next_units = PLLPhase_ClampAverageUnits(next_units);
     if (next_units == units) {
         return 0U;
