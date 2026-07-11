@@ -11,9 +11,16 @@ typedef struct {
     float slope_mv_s;
 } AD630LockMetric;
 
+typedef void (*AD630WindowService)(void *context);
+
 uint8_t get_phaseV(float *vot, uint8_t chnum, uint8_t times);
 uint32_t get_deltV(uint8_t times, uint8_t sample_num, uint8_t delay_time);
 uint8_t AD630_MeasureWindow(AD630LockMetric metric[2], uint16_t sample_count, uint16_t interval_ms);
+uint8_t AD630_MeasureWindowServiced(AD630LockMetric metric[2],
+                                    uint16_t sample_count,
+                                    uint16_t interval_ms,
+                                    AD630WindowService service,
+                                    void *context);
 void PLLPhase_ResetRuntime(uint16_t delay_flag[2], uint32_t real_freq_word[4]);
 uint8_t PLLPhase_UpdateWindow(uint8_t ch,
                               const AD630LockMetric *metric,

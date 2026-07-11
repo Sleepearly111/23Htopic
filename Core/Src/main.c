@@ -47,7 +47,7 @@
 /* USER CODE BEGIN PD */
 #define TIM3_ADC_TRGO_PSC 0U
 #define TIM3_ADC_TRGO_ARR 839U
-#define AD630_WINDOW_SAMPLE_COUNT 8U
+#define AD630_WINDOW_SAMPLE_COUNT 16U
 #define AD630_WINDOW_INTERVAL_MS 10U
 
 /* USER CODE END PD */
@@ -103,6 +103,8 @@ extern uint8_t force;
 //force=1 写频率字
 
 #define step_beishu 4
+#define DDS_DITHER_ROUND_SLOTS (4U * step_beishu)
+#define DDS_DITHER_SLOT_MS AD630_WINDOW_INTERVAL_MS
 volatile uint8_t flag_90[2]={0};//初始相位扫描是否完成
 volatile uint8_t flag_200ms=0;//每200ms一次调整 由TIM7置1
 
@@ -154,6 +156,78 @@ void lcd_adjust()
 		printf("p3.pic=%d\xff\xff\xff", Wave_Type[1] + 1);
 		ua = 2;
 }
+
+typedef struct {
+    uint8_t *wave_A_exist;
+    uint8_t *wave_B_exist;
+    uint8_t *flag_all_times;
+    int *flag_A_now_times;
+    int *flag_B_now_times;
+    uint8_t *flag_A_toggle;
+    uint8_t *flag_B_toggle;
+} FeedbackDdsContext;
+
+static void Feedback_ResetDdsRound(FeedbackDdsContext *ctx)
+{
+    if (ctx == NULL) {
+        return;
+    }
+
+    *(ctx->flag_A_now_times) = delay_flag[0];
+    *(ctx->flag_B_now_times) = delay_flag[1];
+    *(ctx->flag_A_toggle) = (delay_flag[0] == 0U) ? 1U : 0U;
+    *(ctx->flag_B_toggle) = (delay_flag[1] == 0U) ? 1U : 0U;
+    *(ctx->flag_all_times) = 0U;
+}
+
+static void Feedback_RunDdsSlot(void *context)
+{
+    FeedbackDdsContext *ctx = (FeedbackDdsContext *)context;
+
+    if (ctx == NULL) {
+        return;
+    }
+
+    force = 1U;
+
+    if (*(ctx->wave_A_exist) == 1U) {
+        if (*(ctx->flag_all_times) == 0U) {
+            adjust_channel_freq(0, real_freq_word[0], Wave_Type[0]);
+        }
+        if (*(ctx->flag_A_toggle) == 1U) {
+            adjust_channel_freq(0, real_freq_word[2], Wave_Type[0]);
+            *(ctx->flag_A_toggle) = 0U;
+        }
+    }
+
+    if (*(ctx->wave_B_exist) == 1U) {
+        if (*(ctx->flag_all_times) == 0U) {
+            adjust_channel_freq(1, real_freq_word[1], Wave_Type[1]);
+        }
+        if (*(ctx->flag_B_toggle) == 1U) {
+            adjust_channel_freq(1, real_freq_word[3], Wave_Type[1]);
+            *(ctx->flag_B_toggle) = 0U;
+        }
+    }
+
+    if (*(ctx->flag_A_now_times) > 0) {
+        (*(ctx->flag_A_now_times))--;
+        if (*(ctx->flag_A_now_times) == 0) {
+            *(ctx->flag_A_toggle) = 1U;
+        }
+    }
+
+    if (*(ctx->flag_B_now_times) > 0) {
+        (*(ctx->flag_B_now_times))--;
+        if (*(ctx->flag_B_now_times) == 0) {
+            *(ctx->flag_B_toggle) = 1U;
+        }
+    }
+
+    if (*(ctx->flag_all_times) < DDS_DITHER_ROUND_SLOTS) {
+        (*(ctx->flag_all_times))++;
+    }
+}
 /* USER CODE END 0 */
 
 /**
@@ -180,6 +254,15 @@ int main(void)
     uint8_t flag_A_toggle=0;//是否到了切换频率字的时刻
     uint8_t flag_B_toggle=0;
     ADS8688_Status_t ads_status = ADS8688_ERR_INIT;
+    FeedbackDdsContext feedback_dds_ctx = {
+        &wave_A_exist,
+        &wave_B_exist,
+        &flag_all_times,
+        &flag_A_now_times,
+        &flag_B_now_times,
+        &flag_A_toggle,
+        &flag_B_toggle
+    };
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -263,92 +346,49 @@ int main(void)
     if(  (flag3==1) && (key==0) && (flag_no_adjust==0) && (ads8688_fault == ADS8688_OK) )//完成一次波形解析，系统开始持续调整 A′、B′
 	{
 		HAL_GPIO_WritePin(LED0_GPIO_Port,LED0_Pin, GPIO_PIN_RESET);
-		{
-			force=1;//频率字模式
-			/*··············DDS 频率字轮换···············*/
-			{
-				if(wave_A_exist==1)
-				{
-					if(flag_all_times==0)
-						adjust_channel_freq(0,real_freq_word[0],Wave_Type[0]);
-					if(flag_A_toggle==1)
-					{
-						adjust_channel_freq(0,real_freq_word[2],Wave_Type[0]);	
-						flag_A_toggle=0;
-					}//用两个相邻频率字模拟一个带小数的频率字
-				}	
-				if(wave_B_exist==1)
-				{
-					if(flag_all_times==0)
-						adjust_channel_freq(1,real_freq_word[1],Wave_Type[1]);
-					if(flag_B_toggle==1)
-					{
-						adjust_channel_freq(1,real_freq_word[3],Wave_Type[1]);	
-							flag_B_toggle=0;
-					}					
-				}				
-				
-				if(flag_A_now_times>0)
-				{
-					flag_A_now_times--;
-					if(flag_A_now_times==0)
-						flag_A_toggle=1;
-				}
-				if(flag_B_now_times>0)
-				{
-					flag_B_now_times--;
-					if(flag_B_now_times==0)
-						flag_B_toggle=1;
-				}
-				flag_all_times++;
-			}
-			
-			/*··············采样与反馈···············*/			
-			if(flag_all_times==4*step_beishu)//每 16 个调整周期做一次完整检测
-			{
-				/*·······每 200ms 做锁相反馈······*/	
-				if((flag_200ms==1) && (ads8688_fault == ADS8688_OK))//
-				{
-                    AD630LockMetric metric[2];
 
-                    __disable_irq();
-					flag_200ms=0;
-                    ads8688_data_ready = 0U;
-                    __enable_irq();
+        Feedback_RunDdsSlot(&feedback_dds_ctx);
+        HAL_Delay(DDS_DITHER_SLOT_MS);
 
-                    if (AD630_MeasureWindow(metric, AD630_WINDOW_SAMPLE_COUNT, AD630_WINDOW_INTERVAL_MS) != 0U)
+        /*··············采样与反馈···············*/
+        if(flag_all_times >= DDS_DITHER_ROUND_SLOTS)//每 16 个调整周期做一次完整检测
+        {
+            Feedback_ResetDdsRound(&feedback_dds_ctx);
+
+            /*·······每 200ms 做锁相反馈······*/
+            if((flag_200ms==1) && (ads8688_fault == ADS8688_OK))
+            {
+                AD630LockMetric metric[2];
+
+                __disable_irq();
+                flag_200ms=0;
+                ads8688_data_ready = 0U;
+                __enable_irq();
+
+                if (AD630_MeasureWindowServiced(metric,
+                                                AD630_WINDOW_SAMPLE_COUNT,
+                                                AD630_WINDOW_INTERVAL_MS,
+                                                Feedback_RunDdsSlot,
+                                                &feedback_dds_ctx) != 0U)
+                {
+                    ua = 2;
+                    if(wave_A_exist==1)
                     {
-                        ua = 2;
-                        if(wave_A_exist==1)
-                        {
-                            (void)PLLPhase_UpdateWindow(0U, &metric[0], delay_flag, real_freq_word);
-                        }
-                        if(wave_B_exist==1)
-                        {
-                            (void)PLLPhase_UpdateWindow(1U, &metric[1], delay_flag, real_freq_word);
-                        }
+                        (void)PLLPhase_UpdateWindow(0U, &metric[0], delay_flag, real_freq_word);
                     }
-                    else
+                    if(wave_B_exist==1)
                     {
-                        printf("AD630 window sample unavailable\r\n");
+                        (void)PLLPhase_UpdateWindow(1U, &metric[1], delay_flag, real_freq_word);
                     }
-				}
+                }
+                else
+                {
+                    printf("AD630 window sample unavailable\r\n");
+                }
 
-        		/*·········清零轮次计数·········*/	
-				{
-					flag_A_now_times=delay_flag[0];
-					flag_B_now_times=delay_flag[1];
-					flag_A_toggle=(delay_flag[0]<=0) ? 1U : 0U;
-					flag_B_toggle=(delay_flag[1]<=0) ? 1U : 0U;
-					flag_all_times=0;
-					//每一轮完整调整结束后，重新开始计数
-				}
-      		}
-			else
-			{
-				HAL_Delay(10);
-			}
-		}
+                Feedback_ResetDdsRound(&feedback_dds_ctx);
+            }
+        }
 	}
 
 	if(key==3)//WKUP按键 输出测试
@@ -434,72 +474,68 @@ int main(void)
 		PLLPhase_ResetRuntime(delay_flag, real_freq_word);
 
 		/*············复位·············*/
-		flag_A_now_times=delay_flag[0];
-		flag_B_now_times=delay_flag[1];
-		flag_A_toggle=(delay_flag[0]<=0) ? 1U : 0U;
-		flag_B_toggle=(delay_flag[1]<=0) ? 1U : 0U;
-		flag_all_times=0;
+		Feedback_ResetDdsRound(&feedback_dds_ctx);
 
 		/*··········用户设置相位差控制···········*/	
-// 		if(flag_phase==1)
-// 		{
-// 			flag_no_adjust=1;//停止普通自动调整
-// 			force=0;
-// //				adjust_channel_freq(0,Basic_Freq[0],0);
-// //				real_freq_word[0]=real_freq_word[0];
-// 			ch1_freqword=(uint32_t)(Basic_Freq[1]/Basic_Freq[0])*(uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f);
-// 			real_freq_word[1]=ch1_freqword;
-// 			//float t=(5.0f*(float)Basic_Freq[0]/(float)Basic_Freq[1]);
-// 			//ua=1;
-// 			//printf("t=%f，%d\r\n",t,screen_fi);
-// //				fi_temp=-(float)screen_fi*t;
-// //				if(fi_temp<0)
-// //				{
-// //					fi_temp=fi_temp+360.0f;				
-// //				}
-// 			//printf("fi_temp=%f，\r\n",fi_temp);
-// 			force=1;
+		if(flag_phase==1)
+		{
+			flag_no_adjust=1;//停止普通自动调整
+			force=0;
+//				adjust_channel_freq(0,Basic_Freq[0],0);
+//				real_freq_word[0]=real_freq_word[0];
+			ch1_freqword=(uint32_t)(Basic_Freq[1]/Basic_Freq[0])*(uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f);
+			real_freq_word[1]=ch1_freqword;
+			//float t=(5.0f*(float)Basic_Freq[0]/(float)Basic_Freq[1]);
+			//ua=1;
+			//printf("t=%f，%d\r\n",t,screen_fi);
+//				fi_temp=-(float)screen_fi*t;
+//				if(fi_temp<0)
+//				{
+//					fi_temp=fi_temp+360.0f;
+//				}
+			//printf("fi_temp=%f，\r\n",fi_temp);
+			force=1;
 	
-// 			wave_flag=1;
-// 			AD9833_Reset();								
-// 			wave_flag=0;
-// 			AD9833_Reset();
+			wave_flag=1;
+			AD9833_Reset();
+			wave_flag=0;
+			AD9833_Reset();
 
-// 			/*·········针对2、3、4、5倍频补偿·········*/
-// 			if(Basic_Freq[1]/Basic_Freq[0]==2)
-// 			{
-// 				together_phase(0,(float)screen_fi*5.0f+1.0f);
-// 				together_phase(0,(float)screen_fi*5.0f+1.0f);
-// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);	
-// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);						
+			/*·········针对2、3、4、5倍频补偿·········*/
+			if(Basic_Freq[1]/Basic_Freq[0]==2)
+			{
+				together_phase(0,(float)screen_fi*5.0f+1.0f);
+				together_phase(0,(float)screen_fi*5.0f+1.0f);
+				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
+				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
 			
-// 			}
-// 			else if(Basic_Freq[1]/Basic_Freq[0]==3)
-// 			{
-// 				together_phase(0,(float)screen_fi*5.0f+1.5f);
-// 				together_phase(0,(float)screen_fi*5.0f+1.5f);
-// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);	
-// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);						
-// 			}
-// 			else if(Basic_Freq[1]/Basic_Freq[0]==4)	
-// 			{
-// 				together_phase(0,(float)screen_fi*5.0f+2.0f);
-// 				together_phase(0,(float)screen_fi*5.0f+2.0f);
-// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);	
-// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
-// 			}
-// 			else if(Basic_Freq[1]/Basic_Freq[0]==5)	
-// 			{
-// 				together_phase(0,(float)screen_fi*5.0f+3.0f);
-// 				together_phase(0,(float)screen_fi*5.0f+3.0f);
-// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);	
-// 				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
-// 			}
-// //				together_phase(fi_temp,0);
-// //				delay_us(10);		
-// //				together_phase(fi_temp,0);
-// 				// ua=2;
-// 		}
+			}
+			else if(Basic_Freq[1]/Basic_Freq[0]==3)
+			{
+				together_phase(0,(float)screen_fi*5.0f+1.5f);
+				together_phase(0,(float)screen_fi*5.0f+1.5f);
+				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
+				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
+			}
+			else if(Basic_Freq[1]/Basic_Freq[0]==4)
+			{
+				together_phase(0,(float)screen_fi*5.0f+2.0f);
+				together_phase(0,(float)screen_fi*5.0f+2.0f);
+				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
+				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
+			}
+			else if(Basic_Freq[1]/Basic_Freq[0]==5)
+			{
+				together_phase(0,(float)screen_fi*5.0f+3.0f);
+				together_phase(0,(float)screen_fi*5.0f+3.0f);
+				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
+				together_freq((uint32_t)(2684355.0f/100000.0f*Basic_Freq[0]+0.5f),real_freq_word[1]);
+			}
+//				together_phase(fi_temp,0);
+//				delay_us(10);
+//				together_phase(fi_temp,0);
+				// ua=2;
+		}
 
 		// 屏幕显示频率和完成状态
 		ua = 1;
